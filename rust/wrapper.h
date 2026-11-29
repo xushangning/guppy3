@@ -18,6 +18,7 @@
 #include "../src/heapy/stdtypes.h"
 #include "../src/heapy/stdtypes_internal.h"
 #include "../src/heapy/utils.h"
+#include "../src/heapy/stoptheworld.h"
 #include "../src/heapy/worklist.h"
 #include "../src/heapy/port.h"
 

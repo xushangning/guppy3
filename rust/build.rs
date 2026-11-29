@@ -62,14 +62,15 @@ fn main() {
         .clang_arg(format!("-I{}", inc_internal.display()))
         // guppy's own API
         .allowlist_type("Ny.*|ExtraType|HeapycState|NyHeap.*")
-        .allowlist_function("Ny.*|hv_.*|ng_.*|cli_.*|xt_.*|rootstate_.*|horizon_.*|rel_.*|nodetuple_.*|hp_.*")
-        .allowlist_var("heapyc_def|xt_error|Ny.*_Spec|XT_.*|CLI_.*")
+        .allowlist_function("Ny.*|iterable_.*|hv_.*|ng_.*|cli_.*|xt_.*|rootstate_.*|horizon_.*|rel_.*|nodetuple_.*|hp_.*")
+        .allowlist_var("heapyc_def|xt_error|Ny.*_Spec|XT_.*|CLI_.*|NYHR_.*")
         // CPython internals heapy reads
         .allowlist_type("_PyLockFlags|_is|_ts|_PyInterpreterFrame|PyCodeObject|PyFrameObject|_PyRuntimeState|PyGC_Head")
         .allowlist_var("_PyRuntime")
         .allowlist_function(
             "PyStackRef_AsPyObjectBorrow|_PyLocals_GetKind|_PyGC_FINALIZED|_PyType_PreHeaderSize\
-             |_PyObject_GetDictPtr|_PySys_GetSizeOf|PyMutex_LockFlags|_PyMutex_Unlock",
+             |_PyObject_GetDictPtr|_PySys_GetSizeOf|PyMutex_LockFlags|_PyMutex_Unlock\
+             |PyUnstable_Object_IsUniquelyReferenced",
         )
         // One set of core CPython object types: take them from pyo3-ffi.
         .blocklist_type("_object|PyObject|PyVarObject|_typeobject|PyTypeObject|Py_ssize_t|Py_hash_t")

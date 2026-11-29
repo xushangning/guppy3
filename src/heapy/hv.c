@@ -443,7 +443,7 @@ xt_findout_relate(ExtraType *xt)
    the walk in PyWeakref_NewRef below. Only tp_name is touched: it lives in
    the type struct and does not need the metatype. Do not repr the type or the
    object; that would dereference the NULL metatype too. */
-static void
+void
 hv_set_null_metatype_error(PyTypeObject *type)
 {
     PyErr_Format(PyExc_SystemError,
@@ -600,7 +600,7 @@ xt_size(ExtraType *xt, PyObject *obj)
 }
 
 
-static int
+int
 xt_traverse(ExtraType *xt, PyObject *obj, visitproc visit, void *arg)
 {
     NY_ASSERT_WORLD_STOPPED();
@@ -693,7 +693,7 @@ hv_is_dict_hidden(NyHeapViewObject *hv, PyObject *obj)
     return r;
 }
 
-static int
+int
 hv_is_obj_hidden(NyHeapViewObject *hv, PyObject *obj)
 {
     PyTypeObject *type = Py_TYPE(obj);
@@ -734,7 +734,7 @@ hv_cms_rec(PyObject *obj, CMSTravArg *ta)
 }
 
 
-static int
+int
 hv_cleanup_mutset(NyHeapViewObject *hv, NyNodeSetObject *ns)
 {
     NY_ASSERT_WORLD_STOPPED();
@@ -1000,27 +1000,7 @@ typedef struct {
     NySTWWorkList *to_visit;
 } HeapTravArg;
 
-static int
-hv_heap_rec(PyObject *obj, HeapTravArg *ta) {
-    int r, hidden;
-    /* Detect a NULL metatype before hv_is_obj_hidden() introspects the type, so
-       the walk raises instead of segfaulting (and the object never reaches the
-       result set or the classifier). */
-    if (Py_TYPE(Py_TYPE(obj)) == NULL) {
-        hv_set_null_metatype_error(Py_TYPE(obj));
-        return -1;
-    }
-    hidden = hv_is_obj_hidden(ta->hv, obj);
-    if (hidden == -1)
-        return -1;
-    if (hidden && Py_TYPE(obj) != ta->hv->ms->RootState_Type)
-        return 0;
-    r = NyNodeSet_setobj(ta->visited, obj);
-    if (r)
-        return r < 0 ? r : 0;
-    else
-        return NySTWWorkList_Push(ta->to_visit, obj);
-}
+/* hv_heap_rec: ported to Rust (rust/src/hv.rs) */
 
 static int
 hv_update_static_types_visitor(PyObject *obj, NyHeapViewObject *hv) {
@@ -1030,73 +1010,21 @@ hv_update_static_types_visitor(PyObject *obj, NyHeapViewObject *hv) {
     return 0;
 }
 
-static int
+int
 hv_update_static_types(NyHeapViewObject *hv, PyObject *it)
 {
     return iterable_iterate(hv->ms, it, (visitproc)hv_update_static_types_visitor, hv);
 }
 
 
-PyObject *
-hv_heap(NyHeapViewObject *self, PyObject *args)
-{
-    HeapTravArg ta;
-    NySTWWorkList to_visit;
-    Py_ssize_t len;
-    ta.hv = self;
-    ta.visited = NULL;
-    ta.to_visit = &to_visit;
-
-    NY_STOP_WORLD();
-    if (NySTWWorkList_InitOnStack(self->ms, &to_visit) == -1)
-        goto err_start;
-    ta.visited = hv_mutnodeset_new(self);
-    if (!ta.visited)
-        goto err_start;
-    if (ta.hv->root && hv_heap_rec(ta.hv->root, &ta) == -1)
-        goto err_start;
-    while (NySTWWorkList_Size(ta.to_visit)) {
-        PyObject *obj = NySTWWorkList_Pop(ta.to_visit);
-        if (!obj)
-            goto err_start;
-        if (hv_std_traverse(ta.hv, obj, (visitproc)hv_heap_rec, &ta) == -1)
-            goto err_start;
-    }
-    if (hv_cleanup_mutset(ta.hv, ta.visited) == -1)
-        goto err_start;
-    len = PyObject_Length(self->static_types);
-    if (len == -1)
-        goto err_start;
-    if (len == 0) {
-        if (hv_update_static_types(self, (PyObject *)ta.visited) == -1)
-            goto err_start;
-    }
-
-    NySTWWorkList_Destroy(&to_visit);
-    NY_START_WORLD();
-    return (PyObject *)ta.visited;
-
-err_start:
-    NySTWWorkList_Destroy(&to_visit);
-    NY_START_WORLD();
-    Py_CLEAR(ta.visited);
-    return NULL;
-}
+/* hv_heap: ported to Rust (rust/src/hv.rs) */
 
 typedef struct {
     NyHeapViewObject *hv;
     Py_ssize_t sum;
 } SalArg;
 
-static int
-hv_indisize_sum_rec(PyObject *obj, SalArg *ta)
-{
-    size_t raw_size = hv_std_size(ta->hv, obj);
-    if (raw_size == (size_t)-1)
-        return -1;
-    ta->sum += raw_size;
-    return 0;
-}
+/* hv_indisize_sum_rec: ported to Rust (rust/src/hv.rs) */
 
 PyDoc_STRVAR(hv_indisize_sum_doc,
 "HV.indisize_sum(S:iterable) -> int\n\
@@ -1104,27 +1032,7 @@ PyDoc_STRVAR(hv_indisize_sum_doc,
 Return the sum of the 'individual size' of the objects in S.\n\
 See also HeapView.__doc.");
 
-static PyObject *
-hv_indisize_sum(NyHeapViewObject *self, PyObject *arg)
-{
-    PyObject *r = NULL;
-    SalArg ta;
-    PyObject *mat;
-    mat = iterable_materialize(self->ms, arg);
-    if (!mat)
-        return NULL;
-    ta.sum = 0;
-    ta.hv = self;
-
-    Ny_BEGIN_CRITICAL_SECTION(self);
-    if (iterable_iterate(self->ms, mat, (visitproc)hv_indisize_sum_rec, &ta) == -1)
-        goto out;
-    r = PyLong_FromSsize_t(ta.sum);
-out:
-    Ny_END_CRITICAL_SECTION();
-    Py_CLEAR(mat);
-    return r;
-}
+/* hv_indisize_sum: ported to Rust (rust/src/hv.rs) */
 
 
 
@@ -1134,29 +1042,7 @@ typedef struct {
     PyObject *relas[NYHR_LIMIT];
 } hv_relate_visit_arg;
 
-static int
-hv_relate_visit(unsigned int relatype, PyObject *relator, NyHeapRelate *arg_)
-{
-    hv_relate_visit_arg *arg = (void *)arg_;
-    arg->err = -1;
-    if (!relator) {
-        if (PyErr_Occurred())
-            return -1;
-        relator = Py_NewRef(Py_None);
-    }
-    if (relatype >= NYHR_LIMIT) {
-        PyErr_SetString(PyExc_SystemError, "conf_relate_visit: invalid relation type");
-        goto ret;
-    }
-    if (!arg->relas[relatype]) {
-        if (!(arg->relas[relatype] = PyList_New(0)))
-            goto ret;
-    }
-    arg->err = PyList_Append(arg->relas[relatype], relator);
-ret:
-    Py_CLEAR(relator);
-    return arg->err;
-}
+/* hv_relate_visit: ported to Rust (rust/src/hv.rs) */
 
 typedef struct {
     PyObject *src;
@@ -1410,51 +1296,7 @@ for descriptions of edges in paths.\n\
 [The result is in a special format that I choose to not define here\n\
 since it is for special low-level use and subject to change.]");
 
-static PyObject *
-hv_relate(NyHeapViewObject *self, PyObject *args, PyObject *kwds)
-{
-    static char *kwlist[] = {"src", "tgt", NULL};
-    hv_relate_visit_arg crva;
-    int i;
-    PyObject *res = NULL;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "OO:relate", kwlist,
-                                     &crva.hr.src,
-                                     &crva.hr.tgt))
-        return NULL;
-    crva.hr.flags = 0;
-    crva.hr.hv = (void *)self;
-    crva.hr.visit = hv_relate_visit;
-    crva.err = 0;
-    for (i = 0; i < NYHR_LIMIT; i++)
-        crva.relas[i] = NULL;
-
-    NY_STOP_WORLD();
-    if (hv_std_relate(&crva.hr) == -1 ||
-                        crva.err ||
-                        (!(res = PyTuple_New(NYHR_LIMIT)))) {
-        goto retres;
-    }
-    for (i = 0; i < NYHR_LIMIT; i++) {
-        PyObject *x;
-        if (!crva.relas[i]) {
-            x = PyTuple_New(0);
-        } else {
-            x = PyList_AsTuple(crva.relas[i]);
-        }
-        if (!x) {
-            Py_CLEAR(res);
-            goto retres;
-        } else {
-            PyTuple_SetItem(res, i, x);
-        }
-    }
-
-retres:
-    NY_START_WORLD();
-    for (i = 0; i < NYHR_LIMIT; i++)
-        Py_CLEAR(crva.relas[i]);
-    return res;
-}
+/* hv_relate: ported to Rust (rust/src/hv.rs) */
 
 
 typedef struct {
@@ -1464,19 +1306,9 @@ typedef struct {
 
 
 
-static int
-hv_ss_visit(PyObject *obj, NyNodeSetObject *hs)
-{
-    if (NyNodeSet_setobj(hs, obj) == -1)
-        return -1;
-    return 0;
-}
+/* hv_ss_visit: ported to Rust (rust/src/hv.rs) */
 
-static int
-hv_relimg_trav(PyObject *obj, HVRITravArg *ta)
-{
-    return hv_std_traverse(ta->hv, obj, (visitproc)hv_ss_visit, ta->hs);
-}
+/* hv_relimg_trav: ported to Rust (rust/src/hv.rs) */
 
 PyDoc_STRVAR(hv_relimg_doc,
 "HV.relimg(S:iterable) -> NodeSet\n\
@@ -1485,35 +1317,7 @@ Return the 'relational image of HV wrt S'. That is, the set of nodes\n\
 that are directly referred to from the nodes in S via the visible heap\n\
 reachability relation as defined by HV.");
 
-static NyNodeSetObject *
-hv_relimg(NyHeapViewObject *hv, PyObject *S)
-{
-    HVRITravArg ta;
-    PyObject *mat;
-    mat = iterable_materialize(hv->ms, S);
-    if (!mat)
-        return NULL;
-    ta.hv = hv;
-
-    NY_STOP_WORLD();
-    ta.hs = hv_mutnodeset_new(hv);
-    if (!ta.hs)
-        goto err_start;
-    if (iterable_iterate(hv->ms, mat, (visitproc)hv_relimg_trav, &ta) == -1)
-        goto err_start;
-    if (hv_cleanup_mutset(ta.hv, ta.hs) == -1)
-        goto err_start;
-
-    NY_START_WORLD();
-    Py_CLEAR(mat);
-    return ta.hs;
-
-err_start:
-    NY_START_WORLD();
-    Py_CLEAR(ta.hs);
-    Py_CLEAR(mat);
-    return NULL;
-}
+/* hv_relimg: ported to Rust (rust/src/hv.rs) */
 
 typedef struct {
     NyHeapViewObject *hv;
@@ -1634,42 +1438,9 @@ recently entered than limitframe will be hidden when traversing the\n\
 heap from the root RootState. It will start traversing from limitframe\n\
 rather than from the most recent frame as it would otherwise do.");
 
-static int
-hv_set_limitframe(NyHeapViewObject *self, PyObject *arg, void *unused)
-{
-    PyObject *orf;
-    int r = -1;
+/* hv_set_limitframe: ported to Rust (rust/src/hv.rs) */
 
-    Ny_BEGIN_CRITICAL_SECTION(self);
-    orf = self->limitframe;
-    if (arg == NULL || Py_IsNone(arg)) {
-        self->limitframe = NULL;
-    } else if (PyFrame_Check(arg)) {
-        self->limitframe = Py_NewRef(arg);
-    } else {
-        PyErr_SetString(PyExc_TypeError, "set_limitframe: frame or None expected");
-        goto out;
-    }
-    Py_CLEAR(orf);
-    r = 0;
-
-out:
-    Ny_END_CRITICAL_SECTION();
-    return r;
-}
-
-static PyObject *
-hv_get_limitframe(NyHeapViewObject *self, void *unused)
-{
-    PyObject *r;
-
-    Ny_BEGIN_CRITICAL_SECTION(self);
-    r = self->limitframe;
-    Ny_END_CRITICAL_SECTION();
-    if (!r)
-        r = Py_None;
-    return Py_NewRef(r);
-}
+/* hv_get_limitframe: ported to Rust (rust/src/hv.rs) */
 
 PyDoc_STRVAR(hv_update_dictowners_doc,
 "HV.update_dictowners(owners:NodeGraph)\n\
@@ -1706,12 +1477,7 @@ typedef struct {
 } RetaTravArg;
 
 
-static int
-rg_rec(PyObject *obj, RetaTravArg *ta) {
-    if (obj == (PyObject *)ta->rg || obj == ta->hv->root)
-        return 0;
-    return NySTWWorkList_Push(ta->to_visit, obj);
-}
+/* rg_rec: ported to Rust (rust/src/hv.rs) */
 
 
 PyDoc_STRVAR(hv_update_referrers_doc,
@@ -1723,149 +1489,7 @@ PyDoc_STRVAR(hv_update_referrers_doc,
 "so that the edges of every path from the root to nodes in Y will be\n"
 "represented, inverted, in X.");
 
-static PyObject *
-hv_update_referrers(NyHeapViewObject *self, PyObject *args)
-{
-    RetaTravArg ta;
-    PyObject *ret = NULL;
-    NyNodeSetObject markset = {0};
-    NyNodeSetObject outset = {0};
-    NyNodeSetObject trace_set = {0};
-    NySTWWorkList to_visit = {0};
-    NySTWWorkList trace_stack = {0};
-    NySTWWorkList trace_res = {0};
-
-    if (!PyArg_ParseTuple(args, "O!O!:update_referrers",
-                          self->ms->NodeGraph_Type, &ta.rg,
-                          self->ms->nodeset_exports->nodeset_type, &ta.targetset))
-        return NULL;
-
-    ta.hv = self;
-    ta.markset = &markset;
-    ta.outset = &outset;
-    ta.trace_set = &trace_set;
-    ta.to_visit = &to_visit;
-    ta.trace_stack = &trace_stack;
-    ta.trace_res = &trace_res;
-    ta.sentinel = PyObject_New(PyObject, &PyBaseObject_Type);
-    if (!ta.sentinel)
-        goto err;
-
-    NY_STOP_WORLD();
-    if (NySTWMutNodeSet_InitOnStack(self->ms->nodeset_exports->ms, &markset) == -1)
-        goto err_start;
-    if (NySTWMutNodeSet_InitOnStack(self->ms->nodeset_exports->ms, &outset) == -1)
-        goto err_start;
-    if (NySTWMutNodeSet_InitOnStack(self->ms->nodeset_exports->ms, &trace_set) == -1)
-        goto err_start;
-    if (NySTWWorkList_InitOnStack(self->ms, &to_visit) == -1)
-        goto err_start;
-    if (NySTWWorkList_InitOnStack(self->ms, &trace_stack) == -1)
-        goto err_start;
-    if (NySTWWorkList_InitOnStack(self->ms, &trace_res) == -1)
-        goto err_start;
-    if (ta.hv->root && NySTWWorkList_Push(ta.to_visit, ta.hv->root) == -1)
-        goto err_start;
-    while (NySTWWorkList_Size(ta.to_visit)) {
-        PyObject *obj = NySTWWorkList_Pop(ta.to_visit);
-        if (!obj)
-            goto err_start;
-        if (obj == ta.sentinel) {
-            // Recurse out
-            PyObject *last_obj = NySTWWorkList_Pop(ta.trace_stack);
-            PyObject *last_res = NySTWWorkList_Pop(ta.trace_res);
-            if (!(last_obj && last_res))
-                goto err_start;
-            if (NyNodeSet_clrobj(ta.trace_set, last_obj) == -1)
-                goto err_start;
-            if (Py_IsTrue(last_res)) {
-                if (!PyUnstable_Object_IsUniquelyReferenced(last_obj))
-                    if (NyNodeSet_setobj(ta.outset, last_obj) == -1)
-                        goto err_start;
-                Py_ssize_t trace_len = NySTWWorkList_Size(ta.trace_stack);
-                if (trace_len) {
-                    PyObject *last_last_obj = NySTWWorkList_Peek(ta.trace_stack);
-                    if (!last_last_obj)
-                        goto err_start;
-                    if (NyNodeGraph_AddEdge(ta.rg, last_obj, last_last_obj) == -1)
-                        goto err_start;
-                    if (NySTWWorkList_ReplaceLast(ta.trace_res, Py_True) == -1)
-                        goto err_start;
-                }
-            } else if (!PyUnstable_Object_IsUniquelyReferenced(last_obj))
-                if (NyNodeSet_setobj(ta.markset, last_obj) == -1)
-                    goto err_start;
-        } else {
-            // Recurse in
-            int is_target = -1, hasobj;
-            ExtraType *xt = hv_extra_type(ta.hv, Py_TYPE(obj));
-
-            if (xt == &xt_error) {
-                goto err_start;
-            } else if (xt->xt_trav_code == XT_NO) {
-                is_target = ta.targetset ? NyNodeSet_hasobj(ta.targetset, obj) :
-                                           obj != ta.hv->root;
-                if (!is_target)
-                    continue;
-                if (is_target == -1)
-                    goto err_start;
-            }
-
-            hasobj = NyNodeSet_hasobj(ta.markset, obj);
-            if (hasobj == -1)
-                goto err_start;
-            if (hasobj)
-                continue;
-
-            int in_trace = NyNodeSet_setobj(ta.trace_set, obj);
-            if (in_trace == -1)
-                goto err_start;
-
-            int no_recurse = in_trace ? in_trace : NyNodeSet_hasobj(ta.outset, obj);
-            if (no_recurse == -1)
-                goto err_start;
-
-            int do_trace = no_recurse;
-            if (!do_trace) {
-                if (is_target == -1) {
-                    is_target = ta.targetset ? NyNodeSet_hasobj(ta.targetset, obj) :
-                                               obj != ta.hv->root;
-                    if (is_target == -1)
-                        goto err_start;
-                }
-                do_trace = is_target;
-            }
-
-            PyObject *res = do_trace ? Py_True : Py_False;
-
-            if (NySTWWorkList_Push(ta.trace_stack, obj) == -1)
-                goto err_start;
-            if (NySTWWorkList_Push(ta.trace_res, res) == -1)
-                goto err_start;
-            if (NySTWWorkList_Push(ta.to_visit, ta.sentinel) == -1)
-                goto err_start;
-
-            if (!no_recurse)
-                if (xt_traverse(xt, obj, (visitproc)rg_rec, &ta) == -1)
-                    goto err_start;
-        }
-    }
-
-    ret = Py_None;
-
-err_start:
-    NySTWMutNodeSet_Destroy(&markset);
-    NySTWMutNodeSet_Destroy(&outset);
-    NySTWMutNodeSet_Destroy(&trace_set);
-    NySTWWorkList_Destroy(&to_visit);
-    NySTWWorkList_Destroy(&trace_stack);
-    NySTWWorkList_Destroy(&trace_res);
-    NY_START_WORLD();
-err:
-    Py_CLEAR(ta.sentinel);
-
-    return Py_XNewRef(ret);
-}
+/* hv_update_referrers: ported to Rust (rust/src/hv.rs) */
 
 PyDoc_STRVAR(hv_update_referrers_completely_doc,
 "HV.update_referrers_completely(X:nodegraph)\n\

@@ -57,3 +57,30 @@ pub unsafe fn none() -> *mut PyObject {
 pub unsafe fn py_bool(b: bool) -> *mut PyObject {
     py::Py_NewRef(if b { py::Py_True() } else { py::Py_False() })
 }
+
+/// A new Python str from Rust text (PyUnicode_FromFormat replacement).
+pub unsafe fn py_str(s: &str) -> *mut PyObject {
+    py::PyUnicode_FromStringAndSize(s.as_ptr().cast(), s.len() as isize)
+}
+
+/// The visitproc a C caller passed (bindgen's nullable form) as pyo3-ffi's
+/// non-nullable form, for calling a type's tp_traverse.
+pub unsafe fn visitproc_of(
+    visit: Option<unsafe extern "C" fn(*mut PyObject, *mut std::ffi::c_void) -> std::ffi::c_int>,
+) -> py::visitproc {
+    visit.expect("NULL visitproc")
+}
+
+/// Py_VISIT for a function returning c_int: visit `op` if non-NULL and
+/// return early on a non-zero result.
+macro_rules! visit {
+    ($visit:expr, $arg:expr, $op:expr) => {{
+        let op = $op as *mut pyo3_ffi::PyObject;
+        if !op.is_null() {
+            let r = ($visit.expect("NULL visitproc"))(op, $arg);
+            if r != 0 {
+                return r;
+            }
+        }
+    }};
+}

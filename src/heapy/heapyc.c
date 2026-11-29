@@ -67,8 +67,15 @@ Ny_thread_local int _world_stopped = 0;
 
 /* general utilities */
 
+/* iterable_iterate: ported to Rust (rust/src/iterate.rs). While NY_RUST_iterable_iterate is defined
+   (PORTED in rust/build.rs) this C version is compiled as iterable_iterate_c. */
+#ifdef NY_RUST_iterable_iterate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-iterable_iterate(struct HeapycState *ms, PyObject *v,
+NY_C_NAME(iterable_iterate)(struct HeapycState *ms, PyObject *v,
                  int (*visit)(PyObject *, void *), void *arg)
 {
     if (PyObject_TypeCheck(v, ms->nodeset_exports->nodeset_type)) {
@@ -118,6 +125,7 @@ Err:
         return -1;
     }
 }
+#undef NY_C_NAME
 
 static int
 iterable_materialize_rec(PyObject *obj, NyNodeSetObject *arg)
@@ -125,8 +133,15 @@ iterable_materialize_rec(PyObject *obj, NyNodeSetObject *arg)
     return NyNodeSet_setobj(arg, obj) == -1 ? -1 : 0;
 }
 
+/* iterable_materialize: ported to Rust (rust/src/iterate.rs). While NY_RUST_iterable_materialize is defined
+   (PORTED in rust/build.rs) this C version is compiled as iterable_materialize_c. */
+#ifdef NY_RUST_iterable_materialize
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 PyObject *
-iterable_materialize(struct HeapycState *ms, PyObject *v)
+NY_C_NAME(iterable_materialize)(struct HeapycState *ms, PyObject *v)
 {
     NyNodeSetObject *repl = NULL;
 
@@ -160,9 +175,17 @@ err:
     Py_CLEAR(repl);
     return NULL;
 }
+#undef NY_C_NAME
 
+/* iterable_materialize_ordered: ported to Rust (rust/src/iterate.rs). While NY_RUST_iterable_materialize_ordered is defined
+   (PORTED in rust/build.rs) this C version is compiled as iterable_materialize_ordered_c. */
+#ifdef NY_RUST_iterable_materialize_ordered
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 PyObject *
-iterable_materialize_ordered(struct HeapycState *ms, PyObject *v)
+NY_C_NAME(iterable_materialize_ordered)(struct HeapycState *ms, PyObject *v)
 {
     NY_ASSERT_WORLD_RUNNING();
 
@@ -172,13 +195,22 @@ iterable_materialize_ordered(struct HeapycState *ms, PyObject *v)
         return iterable_materialize(ms, v);
     return PySequence_Tuple(v);
 }
+#undef NY_C_NAME
 
+/* gc_get_objects: ported to Rust (rust/src/iterate.rs). While NY_RUST_gc_get_objects is defined
+   (PORTED in rust/build.rs) this C version is compiled as gc_get_objects_c. */
+#ifdef NY_RUST_gc_get_objects
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 PyObject *
-gc_get_objects(struct HeapycState *ms)
+NY_C_NAME(gc_get_objects)(struct HeapycState *ms)
 {
     NY_ASSERT_WORLD_RUNNING();
     return PyObject_CallMethod(ms->gc_mod, "get_objects", "");
 }
+#undef NY_C_NAME
 
 /* objects */
 

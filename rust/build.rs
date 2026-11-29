@@ -127,6 +127,38 @@ const PORTED: &[&str] = &[
     "NySTWMutNodeSet_InitOnStack",
     "NySTWMutNodeSet_Destroy",
     "import_sets",
+    // phase 3: heapyc.c utilities
+    "iterable_iterate",
+    "iterable_materialize",
+    "iterable_materialize_ordered",
+    "gc_get_objects",
+    // phase 3: rest of nodegraph.c
+    "ngiter_clear",
+    "ngiter_dealloc",
+    "ngiter_traverse",
+    "ngiter_iternext",
+    "NyNodeGraph_Clear",
+    "ng_gc_clear",
+    "ng_dealloc",
+    "ng_gc_traverse",
+    "NyNodeGraph_AddEdge",
+    "ng_maybesortetc",
+    "ng_add_edges_n1",
+    "NyNodeGraph_SubtypeNew",
+    "NyNodeGraph_SiblingNew",
+    "NyNodeGraph_Copy",
+    "NyNodeGraph_Invert",
+    "NyNodeGraph_Inverted",
+    "NyNodeGraph_Region",
+    "NyNodeGraph_Swap",
+    "NyNodeGraph_Update",
+    "NyNodeGraph_New",
+    "nodegraph_size",
+    "nodegraph_traverse",
+    "nodegraph_relate",
+    "ng_length",
+    "ng_subscript",
+    "ng_ass_sub",
 ];
 
 /// The target Python's include directory and sys.hexversion (PY_VERSION_HEX,
@@ -159,13 +191,12 @@ fn main() {
         .header(manifest.join("wrapper.h").to_str().unwrap())
         .clang_arg(format!("-I{inc}"))
         .clang_arg(format!("-I{}", inc_internal.display()))
-        // guppy's own API
-        .allowlist_type("Ny.*|ExtraType|HeapycState|NyHeap.*|InRelObject")
-        .allowlist_function("Ny.*|import_sets|iterable_.*|hv_.*|ng_.*|cli_.*|xt_.*|rootstate_.*|horizon_.*|rel_.*|nodetuple_.*|hp_.*")
-        .allowlist_var("dlptr_.*|stderr|hv_cli_.*_def|heapyc_def|xt_error|Ny.*_Spec|XT_.*|CLI_.*|NYHR_.*|rm|rm_mutex|tracer_mutex")
+        // guppy's own API: everything declared in its headers
+        .allowlist_file(".*/(heapy|sets)/[a-z_]+\\.h")
+        .allowlist_file(".*/include/guppy\\.h")
         // CPython internals heapy reads
         .allowlist_type("_PyLockFlags|_is|_ts|_PyInterpreterFrame|PyCodeObject|PyFrameObject|_PyRuntimeState|PyGC_Head")
-        .allowlist_var("_PyRuntime")
+        .allowlist_var("_PyRuntime|stderr")
         .allowlist_function(
             "PyStackRef_AsPyObjectBorrow|_PyLocals_GetKind|_PyGC_FINALIZED|_PyType_PreHeaderSize\
              |_PyObject_GetDictPtr|_PySys_GetSizeOf|PyMutex_LockFlags|_PyMutex_Unlock\

@@ -136,7 +136,19 @@ PyObject *rel_richcompare(PyObject *v, PyObject *w, int op);
 PyObject *horizon_new(PyTypeObject *type, PyObject *args, PyObject *kwds);
 PyObject *horizon_news(NyHorizonObject *self, PyObject *arg);
 
-/* rust/src/nodegraph.rs */
+/* rust/src/nodegraph.rs: methods and type slots (NyNodeGraph_* are in
+   nodegraph.h) */
+int ngiter_clear(NyNodeGraphIterObject *it);
+void ngiter_dealloc(NyNodeGraphIterObject *it);
+int ngiter_traverse(NyNodeGraphIterObject *it, visitproc visit, void *arg);
+PyObject *ngiter_iternext(NyNodeGraphIterObject *ngi);
+int ng_gc_clear(NyNodeGraphObject *ng);
+void ng_dealloc(PyObject *v);
+int ng_gc_traverse(NyNodeGraphObject *ng, visitproc visit, void *arg);
+PyObject *ng_add_edges_n1(NyNodeGraphObject *ng, PyObject *args);
+Py_ssize_t ng_length(PyObject *_ng);
+PyObject *ng_subscript(NyNodeGraphObject *ng, PyObject *obj);
+int ng_ass_sub(NyNodeGraphObject *ng, PyObject *v, PyObject *w);
 PyObject *ng_new(PyTypeObject *type, PyObject *args, PyObject *kwds);
 PyObject *ng_get_domain(NyNodeGraphObject *ng, void *closure);
 PyObject *ng_get_range(NyNodeGraphObject *ng, void *closure);

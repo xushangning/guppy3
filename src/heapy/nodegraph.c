@@ -44,15 +44,30 @@
 
 /* NodeGraphIter methods */
 
-static int
-ngiter_clear(NyNodeGraphIterObject *it)
+/* ngiter_clear: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ngiter_clear is defined
+   (PORTED in rust/build.rs) this C version is compiled as ngiter_clear_c. */
+#ifdef NY_RUST_ngiter_clear
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(ngiter_clear)(NyNodeGraphIterObject *it)
 {
     Py_CLEAR(it->nodegraph);
     return 0;
 }
+#undef NY_C_NAME
 
-static void
-ngiter_dealloc(NyNodeGraphIterObject *it)
+/* ngiter_dealloc: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ngiter_dealloc is defined
+   (PORTED in rust/build.rs) this C version is compiled as ngiter_dealloc_c. */
+#ifdef NY_RUST_ngiter_dealloc
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+void
+NY_C_NAME(ngiter_dealloc)(NyNodeGraphIterObject *it)
 {
     PyTypeObject *tp = Py_TYPE(it);
     PyObject_GC_UnTrack(it);
@@ -62,17 +77,33 @@ ngiter_dealloc(NyNodeGraphIterObject *it)
     Py_CLEAR(tp);
     Py_TRASHCAN_END
 }
+#undef NY_C_NAME
 
-static int
-ngiter_traverse(NyNodeGraphIterObject *it, visitproc visit, void *arg)
+/* ngiter_traverse: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ngiter_traverse is defined
+   (PORTED in rust/build.rs) this C version is compiled as ngiter_traverse_c. */
+#ifdef NY_RUST_ngiter_traverse
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(ngiter_traverse)(NyNodeGraphIterObject *it, visitproc visit, void *arg)
 {
     Py_VISIT(Py_TYPE(it));
     Py_VISIT(it->nodegraph);
     return 0;
 }
+#undef NY_C_NAME
 
-static PyObject *
-ngiter_iternext(NyNodeGraphIterObject *ngi)
+/* ngiter_iternext: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ngiter_iternext is defined
+   (PORTED in rust/build.rs) this C version is compiled as ngiter_iternext_c. */
+#ifdef NY_RUST_ngiter_iternext
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ngiter_iternext)(NyNodeGraphIterObject *ngi)
 {
     PyObject *ret = NULL;
     NyNodeGraphEdge *e;
@@ -100,6 +131,7 @@ out:
     Ny_END_CRITICAL_SECTION();
     return ret;
 }
+#undef NY_C_NAME
 
 /* NodeGraphIter type */
 
@@ -123,8 +155,15 @@ PyType_Spec NyNodeGraphIter_Spec = {
 
 /* NodeGraph methods */
 
+/* NyNodeGraph_Clear: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_NyNodeGraph_Clear is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyNodeGraph_Clear_c. */
+#ifdef NY_RUST_NyNodeGraph_Clear
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 void
-NyNodeGraph_Clear(NyNodeGraphObject *ng)
+NY_C_NAME(NyNodeGraph_Clear)(NyNodeGraphObject *ng)
 {
     NyNodeGraphEdge *edges;
     Py_ssize_t N;
@@ -142,18 +181,34 @@ NyNodeGraph_Clear(NyNodeGraphObject *ng)
     }
     PyMem_Free(edges);
 }
+#undef NY_C_NAME
 
-static int
-ng_gc_clear(NyNodeGraphObject *ng)
+/* ng_gc_clear: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_gc_clear is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_gc_clear_c. */
+#ifdef NY_RUST_ng_gc_clear
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(ng_gc_clear)(NyNodeGraphObject *ng)
 {
     /* NOT LOCKED: Object is dying */
     Py_CLEAR(ng->_hiding_tag_);
     NyNodeGraph_Clear(ng);
     return 0;
 }
+#undef NY_C_NAME
 
-static void
-ng_dealloc(PyObject *v)
+/* ng_dealloc: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_dealloc is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_dealloc_c. */
+#ifdef NY_RUST_ng_dealloc
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+void
+NY_C_NAME(ng_dealloc)(PyObject *v)
 {
     /* NOT LOCKED: Object is dying */
     if (PyObject_CallFinalizerFromDealloc(v))
@@ -167,9 +222,17 @@ ng_dealloc(PyObject *v)
     Py_CLEAR(tp);
     Py_TRASHCAN_END
 }
+#undef NY_C_NAME
 
-static int
-ng_gc_traverse(NyNodeGraphObject *ng, visitproc visit, void *arg)
+/* ng_gc_traverse: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_gc_traverse is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_gc_traverse_c. */
+#ifdef NY_RUST_ng_gc_traverse
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(ng_gc_traverse)(NyNodeGraphObject *ng, visitproc visit, void *arg)
 {
     /* NOT LOCKED: Stop the world from GC */
     Py_ssize_t i;
@@ -182,9 +245,17 @@ ng_gc_traverse(NyNodeGraphObject *ng, visitproc visit, void *arg)
     Py_VISIT(ng->_hiding_tag_);
     return 0;
 }
+#undef NY_C_NAME
 
+/* NyNodeGraph_AddEdge: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_NyNodeGraph_AddEdge is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyNodeGraph_AddEdge_c. */
+#ifdef NY_RUST_NyNodeGraph_AddEdge
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-NyNodeGraph_AddEdge(NyNodeGraphObject *ng, PyObject *src, PyObject *tgt)
+NY_C_NAME(NyNodeGraph_AddEdge)(NyNodeGraphObject *ng, PyObject *src, PyObject *tgt)
 {
     int r = -1;
 
@@ -237,6 +308,7 @@ out:
     Ny_END_CRITICAL_SECTION();
     return r;
 }
+#undef NY_C_NAME
 
 static int
 ng_compare(const void *x, const void *y)
@@ -317,14 +389,22 @@ ng_sortetc(NyNodeGraphObject *ng)
     ng->is_sorted = 1;
 }
 
+/* ng_maybesortetc: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_maybesortetc is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_maybesortetc_c. */
+#ifdef NY_RUST_ng_maybesortetc
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 void
-ng_maybesortetc(NyNodeGraphObject *ng)
+NY_C_NAME(ng_maybesortetc)(NyNodeGraphObject *ng)
 {
     NY_ASSERT_OBJ_LOCKED_OR_STW(ng);
 
     if (!ng->is_sorted)
         ng_sortetc(ng);
 }
+#undef NY_C_NAME
 
 PyDoc_STRVAR(ng_add_edge_doc,
 "NG.add_edge(source, target)\n\
@@ -372,8 +452,15 @@ ng_add_edges_n1_trav(PyObject *obj, AETravArg *ta)
     return 0;
 }
 
-static PyObject *
-ng_add_edges_n1(NyNodeGraphObject *ng, PyObject *args)
+/* ng_add_edges_n1: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_add_edges_n1 is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_add_edges_n1_c. */
+#ifdef NY_RUST_ng_add_edges_n1
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_add_edges_n1)(NyNodeGraphObject *ng, PyObject *args)
 {
     AETravArg ta;
     PyObject *it, *mat;
@@ -392,6 +479,7 @@ err:
     Py_CLEAR(mat);
     return NULL;
 }
+#undef NY_C_NAME
 
 
 PyDoc_STRVAR(ng_as_flat_list_doc,
@@ -451,8 +539,15 @@ NY_C_NAME(ng_clear_method)(NyNodeGraphObject *ng, PyObject *arg_notused)
 }
 #undef NY_C_NAME
 
+/* NyNodeGraph_SubtypeNew: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_NyNodeGraph_SubtypeNew is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyNodeGraph_SubtypeNew_c. */
+#ifdef NY_RUST_NyNodeGraph_SubtypeNew
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 NyNodeGraphObject *
-NyNodeGraph_SubtypeNew(PyTypeObject *type)
+NY_C_NAME(NyNodeGraph_SubtypeNew)(PyTypeObject *type)
 {
     struct HeapycState *ms = NyType_AssertModuleState(type, &heapyc_def);
     NyNodeGraphObject *ng = (NyNodeGraphObject *)type->tp_alloc(type, 1);
@@ -467,9 +562,17 @@ NyNodeGraph_SubtypeNew(PyTypeObject *type)
     ng->edges = NULL;
     return ng;
 }
+#undef NY_C_NAME
 
+/* NyNodeGraph_SiblingNew: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_NyNodeGraph_SiblingNew is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyNodeGraph_SiblingNew_c. */
+#ifdef NY_RUST_NyNodeGraph_SiblingNew
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 NyNodeGraphObject *
-NyNodeGraph_SiblingNew(NyNodeGraphObject *ng)
+NY_C_NAME(NyNodeGraph_SiblingNew)(NyNodeGraphObject *ng)
 {
     NyNodeGraphObject *cp = NyNodeGraph_SubtypeNew(Py_TYPE(ng));
     PyObject *he;
@@ -486,9 +589,17 @@ NyNodeGraph_SiblingNew(NyNodeGraphObject *ng)
 
     return cp;
 }
+#undef NY_C_NAME
 
+/* NyNodeGraph_Copy: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_NyNodeGraph_Copy is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyNodeGraph_Copy_c. */
+#ifdef NY_RUST_NyNodeGraph_Copy
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 NyNodeGraphObject *
-NyNodeGraph_Copy(NyNodeGraphObject *ng)
+NY_C_NAME(NyNodeGraph_Copy)(NyNodeGraphObject *ng)
 {
     NyNodeGraphObject *cp = NyNodeGraph_SiblingNew(ng);
     if (!cp)
@@ -497,6 +608,7 @@ NyNodeGraph_Copy(NyNodeGraphObject *ng)
         Py_CLEAR(cp);
     return cp;
 }
+#undef NY_C_NAME
 
 PyDoc_STRVAR(ng_copy_doc,
 "NG.copy() -> NodeGraph\n\
@@ -704,8 +816,15 @@ out:
 }
 #undef NY_C_NAME
 
+/* NyNodeGraph_Invert: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_NyNodeGraph_Invert is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyNodeGraph_Invert_c. */
+#ifdef NY_RUST_NyNodeGraph_Invert
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-NyNodeGraph_Invert(NyNodeGraphObject *ng) {
+NY_C_NAME(NyNodeGraph_Invert)(NyNodeGraphObject *ng) {
     NyNodeGraphEdge *edge;
     Py_ssize_t i;
 
@@ -720,6 +839,7 @@ NyNodeGraph_Invert(NyNodeGraphObject *ng) {
     Ny_END_CRITICAL_SECTION();
     return 0;
 }
+#undef NY_C_NAME
 
 PyDoc_STRVAR(ng_invert_doc,
 "NG.invert()\n\
@@ -743,8 +863,15 @@ NY_C_NAME(ng_invert)(NyNodeGraphObject *ng, void *notused)
 }
 #undef NY_C_NAME
 
+/* NyNodeGraph_Inverted: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_NyNodeGraph_Inverted is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyNodeGraph_Inverted_c. */
+#ifdef NY_RUST_NyNodeGraph_Inverted
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 NyNodeGraphObject *
-NyNodeGraph_Inverted(NyNodeGraphObject *ng)
+NY_C_NAME(NyNodeGraph_Inverted)(NyNodeGraphObject *ng)
 {
     NyNodeGraphObject *ob;
     ob = NyNodeGraph_Copy(ng);
@@ -755,6 +882,7 @@ NyNodeGraph_Inverted(NyNodeGraphObject *ng)
     return ob;
 
 }
+#undef NY_C_NAME
 
 PyDoc_STRVAR(ng_inverted_doc,
 "NG.inverted() -> NodeGraph\n\
@@ -801,8 +929,15 @@ NY_C_NAME(ng_iter)(NyNodeGraphObject *v)
 }
 #undef NY_C_NAME
 
+/* NyNodeGraph_Region: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_NyNodeGraph_Region is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyNodeGraph_Region_c. */
+#ifdef NY_RUST_NyNodeGraph_Region
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-NyNodeGraph_Region(NyNodeGraphObject *ng, PyObject *key,
+NY_C_NAME(NyNodeGraph_Region)(NyNodeGraphObject *ng, PyObject *key,
                    NyNodeGraphEdge **lop, NyNodeGraphEdge **hip)
 {
     NY_ASSERT_OBJ_LOCKED_OR_STW(ng);
@@ -833,6 +968,7 @@ NyNodeGraph_Region(NyNodeGraphObject *ng, PyObject *key,
             hi = cur;
     }
 }
+#undef NY_C_NAME
 
 typedef struct {
     NyNodeGraphObject *ng;
@@ -896,8 +1032,15 @@ out:
 }
 #undef NY_C_NAME
 
+/* NyNodeGraph_Swap: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_NyNodeGraph_Swap is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyNodeGraph_Swap_c. */
+#ifdef NY_RUST_NyNodeGraph_Swap
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-NyNodeGraph_Swap(NyNodeGraphObject *a, NyNodeGraphObject *b)
+NY_C_NAME(NyNodeGraph_Swap)(NyNodeGraphObject *a, NyNodeGraphObject *b)
 {
     PyObject *tmp__hiding_tag_;
     NyNodeGraphEdge *tmp_edges;
@@ -937,6 +1080,7 @@ err:
     Ny_END_CRITICAL_SECTION2();
     return r;
 }
+#undef NY_C_NAME
 
 static int
 ng_update_visit(PyObject *obj, NyNodeGraphObject *ng)
@@ -953,8 +1097,15 @@ ng_update_visit(PyObject *obj, NyNodeGraphObject *ng)
 }
 
 
+/* NyNodeGraph_Update: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_NyNodeGraph_Update is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyNodeGraph_Update_c. */
+#ifdef NY_RUST_NyNodeGraph_Update
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-NyNodeGraph_Update(NyNodeGraphObject *a, PyObject *u)
+NY_C_NAME(NyNodeGraph_Update)(NyNodeGraphObject *a, PyObject *u)
 {
     PyObject *mat;
     int r;
@@ -966,6 +1117,7 @@ NyNodeGraph_Update(NyNodeGraphObject *a, PyObject *u)
     Py_CLEAR(mat);
     return r;
 }
+#undef NY_C_NAME
 
 
 PyDoc_STRVAR(ng_update_doc,
@@ -1036,8 +1188,15 @@ static PyMethodDef ng_methods[] = {
     {0} /* sentinel */
 };
 
+/* nodegraph_size: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_nodegraph_size is defined
+   (PORTED in rust/build.rs) this C version is compiled as nodegraph_size_c. */
+#ifdef NY_RUST_nodegraph_size
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 size_t
-nodegraph_size(PyObject *obj)
+NY_C_NAME(nodegraph_size)(PyObject *obj)
 {
     Py_ssize_t z;
 
@@ -1052,9 +1211,17 @@ nodegraph_size(PyObject *obj)
 #endif
     return z;
 }
+#undef NY_C_NAME
 
+/* nodegraph_traverse: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_nodegraph_traverse is defined
+   (PORTED in rust/build.rs) this C version is compiled as nodegraph_traverse_c. */
+#ifdef NY_RUST_nodegraph_traverse
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-nodegraph_traverse(NyHeapTraverse *t)
+NY_C_NAME(nodegraph_traverse)(NyHeapTraverse *t)
 {
     NyNodeGraphObject *ng = (void *)t->obj;
 
@@ -1063,9 +1230,17 @@ nodegraph_traverse(NyHeapTraverse *t)
         return Py_TYPE(ng)->tp_traverse((PyObject *)ng, t->visit, t->arg);
     return 0;
 }
+#undef NY_C_NAME
 
+/* nodegraph_relate: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_nodegraph_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as nodegraph_relate_c. */
+#ifdef NY_RUST_nodegraph_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-nodegraph_relate(NyHeapRelate *r)
+NY_C_NAME(nodegraph_relate)(NyHeapRelate *r)
 {
     NyNodeGraphObject *ng = (void *)r->src;
     Py_ssize_t i;
@@ -1083,6 +1258,7 @@ nodegraph_relate(NyHeapRelate *r)
     }
     return 0;
 }
+#undef NY_C_NAME
 
 
 PyDoc_STRVAR(ng_doc,
@@ -1151,8 +1327,15 @@ least once after update, so that it will not be cleared too early."},
 #undef OFF
 
 
-static Py_ssize_t
-ng_length(PyObject *_ng)
+/* ng_length: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_length is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_length_c. */
+#ifdef NY_RUST_ng_length
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+Py_ssize_t
+NY_C_NAME(ng_length)(PyObject *_ng)
 {
     NyNodeGraphObject *ng=(void*)_ng;
     Py_ssize_t r;
@@ -1163,10 +1346,18 @@ ng_length(PyObject *_ng)
     Ny_END_CRITICAL_SECTION();
     return r;
 }
+#undef NY_C_NAME
 
 
-static PyObject *
-ng_subscript(NyNodeGraphObject *ng, PyObject *obj)
+/* ng_subscript: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_subscript is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_subscript_c. */
+#ifdef NY_RUST_ng_subscript
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_subscript)(NyNodeGraphObject *ng, PyObject *obj)
 {
     NyNodeGraphEdge *lo, *hi;
     PyObject *ret = NULL;
@@ -1198,10 +1389,18 @@ out:
     Ny_END_CRITICAL_SECTION();
     return ret;
 }
+#undef NY_C_NAME
 
 
-static int
-ng_ass_sub(NyNodeGraphObject *ng, PyObject *v, PyObject *w)
+/* ng_ass_sub: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_ass_sub is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_ass_sub_c. */
+#ifdef NY_RUST_ng_ass_sub
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(ng_ass_sub)(NyNodeGraphObject *ng, PyObject *v, PyObject *w)
 {
     NyNodeGraphEdge *lo, *hi;
     Py_ssize_t i, regsize, tupsize;
@@ -1265,6 +1464,7 @@ out:
     }
     return r;
 }
+#undef NY_C_NAME
 
 
 /* ng_new: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_new is defined
@@ -1332,8 +1532,16 @@ PyType_Spec NyNodeGraph_Spec = {
     .slots     = ng_slots,
 };
 
+/* NyNodeGraph_New: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_NyNodeGraph_New is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyNodeGraph_New_c. */
+#ifdef NY_RUST_NyNodeGraph_New
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 NyNodeGraphObject *
-NyNodeGraph_New(struct HeapycState *ms)
+NY_C_NAME(NyNodeGraph_New)(struct HeapycState *ms)
 {
     return NyNodeGraph_SubtypeNew(ms->NodeGraph_Type);
 }
+#undef NY_C_NAME

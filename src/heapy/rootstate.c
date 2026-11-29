@@ -10,6 +10,7 @@
 #include "heapy.h"
 #include "rootstate.h"
 #include "stoptheworld.h"
+#include "port.h"
 
 PyDoc_STRVAR(rootstate_doc,
 "The type of an object with special functionality that gives access to\n"
@@ -617,7 +618,7 @@ NyDbgOffMember_Get(const char *addr, struct NyDbgOffMemberDef *mlist, const char
     return NULL;
 }
 
-static PyObject *
+PyObject *
 rootstate_getattr_unlocked(PyObject *obj, PyObject *name)
 {
     const char *s = PyUnicode_AsUTF8(name);
@@ -704,17 +705,7 @@ rootstate_getattr_unlocked(PyObject *obj, PyObject *name)
     return NULL;
 }
 
-static PyObject *
-rootstate_getattr(PyObject *obj, PyObject *name)
-{
-    PyObject *ret;
-    NY_STOP_WORLD();
-    HEAD_LOCK(&_PyRuntime);
-    ret = rootstate_getattr_unlocked(obj, name);
-    HEAD_UNLOCK(&_PyRuntime);
-    NY_START_WORLD();
-    return ret;
-}
+/* rootstate_getattr: ported to Rust (rust/src/rootstate.rs) */
 
 static PyObject *
 rootstate_new(PyTypeObject *subtype, PyObject *args, PyObject *kwds)

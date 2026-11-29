@@ -7,6 +7,12 @@ pub mod ffi;
 mod guard;
 #[macro_use]
 mod macros;
+#[macro_use]
+mod sig;
+
+mod hv;
+mod hv_cli;
+mod rootstate;
 
 extern "C" {
     /// The module init still lives in C (src/heapy/heapyc.c).

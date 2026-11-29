@@ -10,28 +10,13 @@
 #include "heapy.h"
 #include "classifier.h"
 #include "hv.h"
+#include "port.h"
 
-static PyObject *
-hv_cli_none_classify(struct HeapycState *ms, NyHeapViewObject *self, PyObject *arg)
-{
-    Py_RETURN_NONE;
-}
+/* hv_cli_none_classify: ported to Rust (rust/src/hv_cli.rs) */
 
-static int
-hv_cli_none_le(PyObject *self, PyObject *a, PyObject *b)
-{
-    return 1;
-}
+/* hv_cli_none_le: ported to Rust (rust/src/hv_cli.rs) */
 
-static NyObjectClassifierDef hv_cli_none_def = {
-    0,
-    sizeof(NyObjectClassifierDef),
-    "cli_none",
-    "classifier returning None",
-    (modstatebinaryfunc)hv_cli_none_classify,
-    (modstatebinaryfunc)NULL,
-    hv_cli_none_le,
-};
+/* hv_cli_none_def: ported to Rust (rust/src/hv_cli.rs) */
 
 const char hv_cli_none_doc[] = PyDoc_STR(
 "HV.cli_none() -> ObjectClassifier\n\
@@ -40,11 +25,7 @@ Return a classifier that classifies all objects the same.\n\
 \n\
 The classification of each object is None.");
 
-PyObject *
-hv_cli_none(NyHeapViewObject *self, PyObject *args)
-{
-    return NyObjectClassifier_New(self->ms, (PyObject *)self, &hv_cli_none_def);
-}
+/* hv_cli_none: ported to Rust (rust/src/hv_cli.rs) */
 
 static PyObject *
 hv_cli_type_classify(struct HeapycState *ms, NyHeapViewObject *hv, PyObject *obj)

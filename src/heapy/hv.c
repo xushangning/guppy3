@@ -17,6 +17,7 @@
 #include "stoptheworld.h"
 #include "utils.h"
 #include "worklist.h"
+#include "port.h"
 
 #define Py_BUILD_CORE
 /* PyGC_Head */
@@ -322,11 +323,7 @@ xt_error_traverse(struct ExtraType *xt, PyObject *obj, visitproc visit, void *ar
     return -1;
 }
 
-static int
-xt_no_traverse(struct ExtraType *xt, PyObject *obj, visitproc visit, void *arg)
-{
-    return 0;
-}
+/* xt_no_traverse: ported to Rust (rust/src/hv.rs) */
 
 
 static int
@@ -391,17 +388,7 @@ out:
     return r;
 }
 
-static int
-xt_he_traverse(struct ExtraType *xt, PyObject *obj, visitproc visit, void *arg)
-{
-    Py_ssize_t offs = xt->xt_he_offs;
-    NyHeapViewObject *hv = (void *)xt->xt_hv;
-    PyObject **phe = (PyObject **)((char *)obj + offs);
-    if (*phe == hv->_hiding_tag_) {
-        return 0;
-    }
-    return xt->xt_he_traverse(xt, obj, visit, arg);
-}
+/* xt_he_traverse: ported to Rust (rust/src/hv.rs) */
 
 
 ExtraType xt_error = {
@@ -411,12 +398,7 @@ ExtraType xt_error = {
     xt_error_relate,   /* xt_relate */
 };
 
-#define XT_ERROR    0
-#define XT_HE         1
-#define XT_TP         2
-#define XT_NO         3
-#define XT_HD         4
-#define XT_HI         5
+/* XT_* traversal codes: see port.h */
 
 #define XT_HASH(hv, type)    (((Py_uintptr_t)type >> 4) & XT_MASK)
 
@@ -826,7 +808,7 @@ hv_add_heapdefs_tuple(NyHeapViewObject *hv, PyTupleObject *heapdefs)
 
 
 
-static PyObject *
+PyObject *
 NyHeapView_SubTypeNew(PyTypeObject *type, PyObject *root, PyTupleObject *heapdefs)
 {
     struct HeapycState *ms = NyType_AssertModuleState(type, &heapyc_def);
@@ -880,18 +862,7 @@ err:
     return NULL;
 }
 
-static PyObject *
-hv_new(PyTypeObject *type, PyObject *args, PyObject *kwds)
-{
-    PyObject *heapdefs = NULL;
-    PyObject *root = NULL;
-    static char *kwlist[] = {"root", "heapdefs", NULL};
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "OO!:hv_new",kwlist,
-                                     &root,
-                                     &PyTuple_Type, &heapdefs))
-        return NULL;
-    return NyHeapView_SubTypeNew(type, root, (PyTupleObject *)heapdefs);
-}
+/* hv_new: ported to Rust (rust/src/hv.rs) */
 
 static void
 hv_dealloc(PyObject *v)
@@ -1366,7 +1337,7 @@ err_start:
     return NULL;
 }
 
-static Py_ssize_t
+Py_ssize_t
 hv_get_member_offset(PyTypeObject *type, char *member_name)
 {
     Py_ssize_t r = -1;
@@ -1415,44 +1386,7 @@ defined by HV. The type must have a slot named _hiding_tag_. An object\n\
 that is an instance of the type, or of a subtype, is hidden when its\n\
 _hiding_tag_ is HV._hiding_tag_.");
 
-static PyObject *
-hv_register__hiding_tag__type(NyHeapViewObject *hv, PyObject *args, PyObject *kwds)
-{
-    static char *kwlist[] = {"type", NULL};
-    PyObject *r = NULL;
-    PyTypeObject *type;
-    ExtraType *xt;
-    Py_ssize_t offs;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O!:register_hiding_type", kwlist,
-                                     &PyType_Type, &type))
-        return NULL;
-    offs = hv_get_member_offset(type, "_hiding_tag_");
-    if (offs == -1) {
-        PyErr_SetString(PyExc_ValueError,
-                        "register__hiding_tag__type: type has no '_hiding_tag_' slot");
-        return NULL;
-    }
-
-    Ny_BEGIN_CRITICAL_SECTION(hv);
-    xt = hv_extra_type(hv, type);
-    if (xt == &xt_error)
-        goto out;
-    if (xt->xt_trav_code == XT_HE || xt->xt_trav_code == XT_HI) {
-        PyErr_SetString(PyExc_ValueError,
-                        "register__hiding_tag__type: type is already registered");
-        goto out;
-    }
-    xt->xt_he_traverse = xt->xt_traverse;
-    xt->xt_he_xt = xt;
-    xt->xt_he_offs = offs;
-    xt->xt_traverse = xt_he_traverse;
-    xt->xt_trav_code = XT_HE;
-    r = Py_NewRef(Py_None);
-
-out:
-    Ny_END_CRITICAL_SECTION();
-    return r;
-}
+/* hv_register__hiding_tag__type: ported to Rust (rust/src/hv.rs) */
 
 PyDoc_STRVAR(hv_register_hidden_exact_type_doc,
 "HV.register_hidden_exact_type(type)\n\
@@ -1463,34 +1397,7 @@ subtypes -- will be hidden.\n\
 \n\
 See also: register__hiding_tag__type.");
 
-static PyObject *
-hv_register_hidden_exact_type(NyHeapViewObject *hv, PyObject *args, PyObject *kwds)
-{
-    static char *kwlist[] = {"type", NULL};
-    PyObject *r = NULL;
-    PyTypeObject *type;
-    ExtraType *xt;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O!:register_hiding_type", kwlist,
-                                     &PyType_Type, &type))
-        return NULL;
-
-    Ny_BEGIN_CRITICAL_SECTION(hv);
-    xt = hv_extra_type(hv, type);
-    if (xt == &xt_error)
-        goto out;
-    if (xt->xt_trav_code == XT_HE || xt->xt_trav_code == XT_HI) {
-        PyErr_SetString(PyExc_ValueError,
-                        "register_hidden_exact_type: type is already registered");
-        goto out;
-    }
-    xt->xt_traverse = xt_no_traverse;
-    xt->xt_trav_code = XT_HI;
-    r = Py_NewRef(Py_None);
-
-out:
-    Ny_END_CRITICAL_SECTION();
-    return r;
-}
+/* hv_register_hidden_exact_type: ported to Rust (rust/src/hv.rs) */
 
 
 

@@ -1,47 +1,14 @@
-//! The AND classifier and NodeTuple, its kind type (src/heapy/hv_cli_and.c).
-//! NodeTuple's type object is still a raw type spec (tables.rs).
-
-use std::ffi::c_int;
-use std::ptr::null_mut;
+//! The AND classifier (src/heapy/hv_cli_and.c).
 
 use pyo3::exceptions::{PyTypeError, PyValueError};
-use pyo3::ffi as py;
-use pyo3::ffi::{PyObject, Py_hash_t};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
 use crate::classifier::{expect_classifier, Classify, ObjectClassifier};
-use crate::ffi::*;
-use crate::guard::ffi_guard;
 use crate::heapview::HeapView;
-use crate::util::{memo_kind, py_bool};
-
-/// A NodeTuple of the given items.
-pub fn nodetuple_new<'py>(py: Python<'py>, items: Vec<Bound<'py, PyAny>>) -> PyResult<Bound<'py, PyAny>> {
-    let n = items.len();
-    // SAFETY: a new GC tuple of the NodeTuple type, filled with new
-    // references before it is tracked.
-    unsafe {
-        let op = crate::ffi::_PyObject_GC_NewVar((*crate::util::state()).NodeTuple_Type, n as isize).cast::<PyTupleObject>();
-        if op.is_null() {
-            return Err(PyErr::fetch(py));
-        }
-        let slots = (*op).ob_item.as_mut_ptr();
-        for (i, item) in items.into_iter().enumerate() {
-            *slots.add(i) = item.into_ptr();
-        }
-        py::PyObject_GC_Track(op.cast());
-        Ok(Bound::from_owned_ptr(py, op.cast()))
-    }
-}
-
-unsafe fn items<'a>(t: *mut PyObject) -> &'a [*mut PyObject] {
-    unsafe {
-        let t = t.cast::<PyTupleObject>();
-        std::slice::from_raw_parts((*t).ob_item.as_ptr(), py::Py_SIZE(t.cast()) as usize)
-    }
-}
+use crate::nodetuple::nodetuple_new;
+use crate::util::memo_kind;
 
 struct CliAnd {
     classifiers: Py<PyTuple>,
@@ -86,60 +53,4 @@ pub fn new<'py>(hv: &Bound<'py, HeapView>, classifiers: &Bound<'py, PyTuple>, me
         .map(|c| expect_classifier(&c, "cli_and: classifiers argument must contain classifier objects.").map(Bound::unbind))
         .collect::<PyResult<Vec<_>>>()?;
     ObjectClassifier::new(hv.py(), CliAnd { classifiers: classifiers.clone().unbind(), clis, memo: memo.clone().unbind() })
-}
-
-/// tp_hash of NodeTuple: combines the item addresses.
-pub unsafe extern "C" fn nodetuple_hash(v: *mut PyTupleObject) -> Py_hash_t {
-    let items = items(v.cast());
-    let mut x: Py_hash_t = 0x436587;
-    for &p in items {
-        x = 1000003_isize.wrapping_mul(x) ^ (p as Py_hash_t);
-    }
-    x ^= items.len() as Py_hash_t;
-    if x == -1 {
-        -2
-    } else {
-        x
-    }
-}
-
-/// tp_richcompare of NodeTuple: lexicographic on item addresses, then length.
-pub unsafe extern "C" fn nodetuple_richcompare(v: *mut PyObject, w: *mut PyObject, op: c_int) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let ms: *mut HeapycState = crate::util::type_state(py::Py_TYPE(v));
-        if py::PyObject_TypeCheck(v, (*ms).NodeTuple_Type) == 0 || py::PyObject_TypeCheck(w, (*ms).NodeTuple_Type) == 0 {
-            return py::Py_NewRef(py::Py_NotImplemented());
-        }
-        let (vt, wt) = (items(v), items(w));
-        if vt.len() != wt.len() {
-            // The common case, for dict lookup which is the intended use.
-            if op == py::Py_EQ {
-                return py_bool(false);
-            } else if op == py::Py_NE {
-                return py_bool(true);
-            }
-        }
-        // First index where the items differ; else compare the lengths.
-        let (vi, wi) = match vt.iter().zip(wt).find(|(a, b)| a != b) {
-            Some((&a, &b)) => (a as isize, b as isize),
-            None => (vt.len() as isize, wt.len() as isize),
-        };
-        let cmp = match op {
-            py::Py_LT => vi < wi,
-            py::Py_LE => vi <= wi,
-            py::Py_EQ => vi == wi,
-            py::Py_NE => vi != wi,
-            py::Py_GT => vi > wi,
-            py::Py_GE => vi >= wi,
-            _ => return null_mut(), // cannot happen
-        };
-        py_bool(cmp)
-    })
-}
-
-/// tp_traverse of NodeTuple: its type, then the tuple items.
-pub unsafe extern "C" fn nodetuple_traverse(o: *mut PyObject, visit: Option<unsafe extern "C" fn(*mut PyObject, *mut std::ffi::c_void) -> c_int>, arg: *mut std::ffi::c_void) -> c_int {
-    visit!(visit, arg, py::Py_TYPE(o));
-    let trav = py::PyTuple_Type.tp_traverse.expect("tuple without tp_traverse");
-    trav(o, crate::util::visitproc_of(visit), arg)
 }

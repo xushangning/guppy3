@@ -12,20 +12,17 @@ use pyo3::prelude::*;
 use pyo3::types::{PyList, PyTuple, PyType};
 use pyo3::{PyTraverseError, PyVisit};
 
-use crate::ffi::{NyHeapRelate, NyHeapTraverse, NyNodeGraphEdge, NyNodeGraphObject, PyGC_Head, NYHR_INTERATTR};
+use crate::ffi::{NyHeapRelate, NyHeapTraverse, PyGC_Head, NYHR_INTERATTR};
 use crate::gil::GilCell;
 use crate::iterate::{for_each_item, materialize_ordered};
 use crate::sets::NodeSet;
 use crate::visit::CONTINUE;
 
-/// An edge. `repr(C)` with the layout of the C `NyNodeGraphEdge`, which
-/// code not yet converted still reads through [`region`].
-#[repr(C)]
+/// An edge.
 pub struct Edge {
     pub src: Py<PyAny>,
     pub tgt: Py<PyAny>,
 }
-const _: () = assert!(size_of::<Edge>() == size_of::<NyNodeGraphEdge>());
 
 impl Edge {
     fn key(&self) -> (usize, usize) {
@@ -539,38 +536,3 @@ pub unsafe extern "C" fn nodegraph_relate(r: *mut NyHeapRelate) -> c_int {
         0
     })
 }
-
-// ---- raw interface for code not yet converted --------------------------------
-
-/// The NodeGraph behind a pointer held by unconverted code.
-///
-/// # Safety
-/// `ng` must point to a live NodeGraph.
-pub unsafe fn raw<'a>(ng: *mut NyNodeGraphObject) -> &'a NodeGraph {
-    unsafe { ng_of(ng.cast()) }
-}
-
-
-pub unsafe fn NyNodeGraph_AddEdge(ng: *mut NyNodeGraphObject, src: *mut PyObject, tgt: *mut PyObject) -> c_int {
-    unsafe {
-        let py = Python::assume_attached();
-        raw(ng).add_edge(py, &Borrowed::from_ptr(py, src), &Borrowed::from_ptr(py, tgt));
-    }
-    0
-}
-
-pub unsafe fn NyNodeGraph_Clear(ng: *mut NyNodeGraphObject) {
-    unsafe { raw(ng).clear_edges(Python::assume_attached()) }
-}
-
-
-
-/// Edges with source `key`, as a slice into the sorted edge list (same
-/// layout as `NyNodeGraphEdge`). The slice is valid until the graph changes.
-pub(crate) unsafe fn region<'a>(ng: *mut NyNodeGraphObject, key: *mut PyObject) -> Option<&'a [NyNodeGraphEdge]> {
-    unsafe {
-        let py = Python::assume_attached();
-        Some(raw(ng).with_region(py, key, |es| std::slice::from_raw_parts(es.as_ptr().cast::<NyNodeGraphEdge>(), es.len())))
-    }
-}
-

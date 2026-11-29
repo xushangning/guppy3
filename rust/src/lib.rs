@@ -18,8 +18,6 @@ mod iterate;
 mod sets;
 mod visit;
 mod internals;
-mod tables;
-mod data;
 mod stdtypes;
 
 mod heapview;
@@ -36,6 +34,7 @@ mod horizon;
 mod module;
 mod nodegraph;
 mod relation;
+mod nodetuple;
 mod rootstate;
 
 #[pyo3::pymodule(gil_used = true)]

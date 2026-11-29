@@ -9,10 +9,6 @@ use pyo3::ffi as py;
 use pyo3::ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
-#[allow(unused_imports)]
-use crate::data::NyStdTypes_HeapDef;
-#[allow(unused_imports)]
-use crate::data::heapy_py314_interp_qsbr_adj;
 use crate::util::py_str;
 
 
@@ -348,7 +344,7 @@ pub unsafe extern "C" fn code_relate(r: *mut NyHeapRelate) -> c_int {
 unsafe fn static_type_state(type_: *mut PyTypeObject) -> *mut managed_static_type_state {
     let is = py::PyInterpreterState_Get().cast::<_is>();
     let index = ((*type_).tp_subclasses as usize).wrapping_sub(1);
-    let adj = crate::internals::gil_adj() + heapy_py314_interp_qsbr_adj;
+    let adj = crate::internals::gil_adj() + crate::internals::qsbr_adj();
     if index <= _Py_MAX_MANAGED_STATIC_BUILTIN_TYPES as usize {
         let state = crate::internals::adjusted((*is).types.builtins.initialized.as_mut_ptr().add(index), adj);
         if (*state).type_ == type_.cast() {
@@ -422,26 +418,32 @@ pub unsafe extern "C" fn type_relate(r: *mut NyHeapRelate) -> c_int {
     0
 }
 
-/// Fill in the types of the NyStdTypes_HeapDef table (C data), in its order.
-pub unsafe extern "C" fn NyStdTypes_init_once() {
-    let types: [*mut PyTypeObject; 14] = [
-        &raw mut py::PyDict_Type,
-        &raw mut py::PyList_Type,
-        &raw mut py::PyTuple_Type,
-        &raw mut py::PySet_Type,
-        &raw mut py::PyFrozenSet_Type,
-        &raw mut py::PyFunction_Type,
-        &raw mut py::PyModule_Type,
-        &raw mut py::PyFrame_Type,
-        &raw mut py::PyTraceBack_Type,
-        &raw mut PyCell_Type,
-        &raw mut py::PyCFunction_Type,
-        &raw mut py::PyCode_Type,
-        &raw mut py::PyType_Type,
-        &raw mut py::PyDictProxy_Type,
-    ];
-    let table: *mut NyHeapDef = (&raw mut NyStdTypes_HeapDef).cast();
-    for (i, t) in types.into_iter().enumerate() {
-        (*table.add(i)).type_ = t;
-    }
+/// A heap definition with traverse and relate functions.
+pub fn heapdef(
+    type_: *mut PyTypeObject,
+    size: Option<unsafe extern "C" fn(*mut PyObject) -> usize>,
+    traverse: Option<unsafe extern "C" fn(*mut NyHeapTraverse) -> c_int>,
+    relate: Option<unsafe extern "C" fn(*mut NyHeapRelate) -> c_int>,
+) -> NyHeapDef {
+    NyHeapDef { flags: 0, type_, size, traverse, relate, resv3: null_mut(), resv4: null_mut(), resv5: null_mut() }
+}
+
+/// How heapy traverses and relates builtin types.
+pub fn std_heapdefs() -> Vec<NyHeapDef> {
+    vec![
+            heapdef(&raw mut py::PyDict_Type, None, Some(dict_traverse), Some(dict_relate)),
+            heapdef(&raw mut py::PyList_Type, None, None, Some(list_relate)),
+            heapdef(&raw mut py::PyTuple_Type, None, None, Some(tuple_relate)),
+            heapdef(&raw mut py::PySet_Type, None, None, Some(set_relate)),
+            heapdef(&raw mut py::PyFrozenSet_Type, None, None, Some(set_relate)),
+            heapdef(&raw mut py::PyFunction_Type, None, None, Some(function_relate)),
+            heapdef(&raw mut py::PyModule_Type, None, None, Some(module_relate)),
+            heapdef(&raw mut py::PyFrame_Type, None, Some(frame_traverse), Some(frame_relate)),
+            heapdef(&raw mut py::PyTraceBack_Type, None, None, Some(traceback_relate)),
+            heapdef(&raw mut PyCell_Type, None, None, Some(cell_relate)),
+            heapdef(&raw mut py::PyCFunction_Type, None, None, Some(meth_relate)),
+            heapdef(&raw mut py::PyCode_Type, None, Some(code_traverse), Some(code_relate)),
+            heapdef(&raw mut py::PyType_Type, None, Some(type_traverse), Some(type_relate)),
+            heapdef(&raw mut py::PyDictProxy_Type, None, None, Some(dictproxy_relate)),
+        ]
 }

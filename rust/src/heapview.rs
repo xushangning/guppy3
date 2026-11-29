@@ -152,6 +152,31 @@ static DEFAULT_HD: DefaultHd = DefaultHd(NyHeapDef {
     resv5: std::ptr::null_mut(),
 });
 
+fn rootstate_type(py: Python<'_>) -> *mut PyTypeObject {
+    py.get_type::<crate::rootstate::RootState>().as_type_ptr()
+}
+
+/// The heap definitions of the builtin types and of heapyc's own.
+struct BuiltinHeapDefs(Vec<NyHeapDef>);
+// SAFETY: immutable after creation; static type objects and functions.
+unsafe impl Send for BuiltinHeapDefs {}
+unsafe impl Sync for BuiltinHeapDefs {}
+
+fn builtin_heapdefs(py: Python<'_>) -> &'static [NyHeapDef] {
+    use crate::stdtypes::heapdef;
+    static DEFS: std::sync::OnceLock<BuiltinHeapDefs> = std::sync::OnceLock::new();
+    &DEFS
+        .get_or_init(|| {
+            let mut v = crate::stdtypes::std_heapdefs();
+            let ng = py.get_type::<NodeGraph>().as_type_ptr();
+            v.push(heapdef(ng, Some(crate::nodegraph::nodegraph_size), Some(crate::nodegraph::nodegraph_traverse), Some(crate::nodegraph::nodegraph_relate)));
+            v.push(heapdef(rootstate_type(py), None, Some(crate::rootstate::rootstate_traverse), Some(crate::rootstate::rootstate_relate)));
+            v.push(heapdef(py.get_type::<crate::horizon::Horizon>().as_type_ptr(), None, None, None));
+            BuiltinHeapDefs(v)
+        })
+        .0
+}
+
 /// The heap definitions of a NULL-type-terminated C array.
 ///
 /// # Safety
@@ -359,8 +384,7 @@ impl HeapView {
             // SAFETY: the slot at the registered offset of an instance.
             Hiding::Tag(offs) => unsafe { *obj.cast::<u8>().offset(offs).cast::<*mut PyObject>() == slf.get().hiding_tag_ptr(py) },
             Hiding::Hidden => true,
-            // SAFETY: reading the state's type pointer.
-            _ if type_ == unsafe { (*crate::util::state()).RootState_Type } => true, // see Notes Apr 20 2005
+            _ if type_ == rootstate_type(py) => true, // see Notes Apr 20 2005
             _ => {
                 // SAFETY: the dict slot of a live object, if it has one.
                 let dp = unsafe { _PyObject_GetDictPtr(obj) };
@@ -541,8 +565,7 @@ impl HeapView {
         let py = slf.py();
         let visited = slf.get().new_nodeset(py)?;
         let mut stack: Vec<Bound<'py, PyAny>> = Vec::new();
-        // SAFETY: reading the state's type pointer.
-        let rootstate_type = unsafe { (*crate::util::state()).RootState_Type };
+        let rootstate_type = rootstate_type(py);
         let rec = |obj: Borrowed<'_, 'py, PyAny>, stack: &mut Vec<Bound<'py, PyAny>>| -> PyResult<()> {
             // Detect a NULL metatype before is_obj_hidden() introspects the
             // type, so the walk raises instead of segfaulting.
@@ -768,13 +791,7 @@ impl HeapView {
     #[new]
     #[pyo3(signature = (root, heapdefs), text_signature = None)]
     fn py_new(py: Python<'_>, root: Py<PyAny>, heapdefs: &Bound<'_, PyTuple>) -> PyResult<Self> {
-        // SAFETY: the standard and heapyc's own tables are static,
-        // NULL-type-terminated arrays (filled in at module init).
-        let mut hds = unsafe {
-            let mut v = heapdef_array((&raw const crate::data::NyStdTypes_HeapDef).cast());
-            v.extend(heapdef_array((*crate::util::state()).HvTypes_HeapDef.as_ptr()));
-            v
-        };
+        let mut hds: Vec<*const NyHeapDef> = builtin_heapdefs(py).iter().map(|h| h as *const NyHeapDef).collect();
         hds.extend(capsule_heapdefs(heapdefs)?);
         let mut seen = std::collections::HashSet::new();
         for &hd in &hds {
@@ -1259,7 +1276,7 @@ impl HeapView {
         let (start, avoid) = (nodeset_arg(start)?, nodeset_arg(avoid)?);
         let visited = slf.get().new_nodeset(py)?;
         let mut stack: Vec<Bound<'py, PyAny>> = Vec::new();
-        let mut rec = |obj: Borrowed<'_, 'py, PyAny>, stack: &mut Vec<Bound<'py, PyAny>>| -> Flow {
+        let rec = |obj: Borrowed<'_, 'py, PyAny>, stack: &mut Vec<Bound<'py, PyAny>>| -> Flow {
             if include_avoided {
                 // reachable_x: avoided objects are included, just not
                 // traversed further.

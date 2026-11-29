@@ -1,11 +1,12 @@
-//! RootState (from src/heapy/rootstate.c).
+//! RootState (src/heapy/rootstate.c): the interpreter and thread states as
+//! the root of the heap.
 
-use pyo3::ffi::{PyObject, PyTypeObject};
+use pyo3::exceptions::{PyAttributeError, PyTypeError};
+use pyo3::ffi::PyObject;
+use pyo3::prelude::*;
+use pyo3::types::PyString;
 
 use crate::ffi::*;
-#[allow(unused_imports)]
-use crate::data::heapy_py314_interp_qsbr_adj;
-use crate::guard::ffi_guard;
 
 /// Holds `_PyRuntime.interpreters.mutex` (CPython's HEAD_LOCK) until dropped.
 struct HeadLock(*mut PyMutex);
@@ -24,30 +25,6 @@ impl Drop for HeadLock {
     }
 }
 
-/// tp_getattro of RootState. (NY_STOP_WORLD is a no-op on the GIL build.)
-pub unsafe extern "C" fn rootstate_getattr(obj: *mut PyObject, name: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let _lock = HeadLock::acquire();
-        rootstate_getattr_unlocked(obj, name)
-    })
-}
-
-/// tp_new of RootState: always the module's single instance.
-pub unsafe extern "C" fn rootstate_new(subtype: *mut PyTypeObject, _args: *mut PyObject, _kwds: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let ms: *mut HeapycState = crate::util::type_state(subtype);
-        pyo3::ffi::Py_NewRef((*ms).RootState)
-    })
-}
-
-/// `RootState.__dir__()`
-pub unsafe extern "C" fn rootstate_dir(self_: *mut PyObject, args: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let _lock = HeadLock::acquire();
-        rootstate_dir_unlocked(self_, args)
-    })
-}
-
 // ---------------------------------------------------------------------------
 // RootState: the interpreter and thread states as the root of the heap.
 // Attribute names are i<interp>_<field> and i<interp>_t<thread id>_<field>
@@ -55,9 +32,8 @@ pub unsafe extern "C" fn rootstate_dir(self_: *mut PyObject, args: *mut PyObject
 // traverse, getattr and __dir__, which C wrote out four times.
 // ---------------------------------------------------------------------------
 
-use std::ffi::{c_int, c_void, CStr, CString};
+use std::ffi::c_int;
 use std::mem::offset_of;
-use std::ptr::null_mut;
 
 use pyo3::ffi as py;
 
@@ -99,7 +75,7 @@ unsafe fn interp_fields(is: *mut _is) -> Vec<Field> {
         f("before_forkers", &raw mut i.before_forkers, gil, true),
         f("after_forkers_parent", &raw mut i.after_forkers_parent, gil, true),
         f("after_forkers_child", &raw mut i.after_forkers_child, gil, true),
-        f("audit_hooks", &raw mut i.audit_hooks, gil + heapy_py314_interp_qsbr_adj, true),
+        f("audit_hooks", &raw mut i.audit_hooks, gil + crate::internals::qsbr_adj(), true),
     ]
 }
 
@@ -156,16 +132,6 @@ unsafe fn frames(ts: *mut _ts) -> Vec<crate::util::Owned> {
         frame = next;
     }
     v
-}
-
-pub unsafe extern "C" fn rootstate_repr(_op: *mut PyObject) -> *mut PyObject {
-    py_str("RootState")
-}
-
-pub unsafe extern "C" fn rootstate_dealloc(arg: *mut c_void) {
-    let tp = py::Py_TYPE(arg.cast());
-    ((*tp).tp_free.expect("RootState type without tp_free"))(arg);
-    py::Py_DECREF(tp.cast());
 }
 
 unsafe fn report(r: *mut NyHeapRelate, name: String) -> bool {
@@ -253,80 +219,68 @@ pub unsafe extern "C" fn rootstate_traverse(ta: *mut NyHeapTraverse) -> c_int {
     rootstate_traverse_unlocked(ta)
 }
 
-unsafe fn attribute_error(msg: String) -> *mut PyObject {
-    let msg = CString::new(msg).unwrap_or_default();
-    py::PyErr_SetString(py::PyExc_AttributeError, msg.as_ptr());
-    null_mut()
-}
-
 /// The value of a field as an attribute (None if NULL), like PyMember_GetOne.
-unsafe fn field_value(ptr: *mut *mut PyObject) -> *mut PyObject {
-    let v = *ptr;
-    py::Py_NewRef(if v.is_null() { py::Py_None() } else { v })
+///
+/// # Safety
+/// `ptr` must point to a field of a live interpreter or thread state.
+unsafe fn field_value(py: Python<'_>, ptr: *mut *mut PyObject) -> Py<PyAny> {
+    // SAFETY: per the contract.
+    unsafe { Borrowed::from_ptr_or_opt(py, *ptr) }.map_or_else(|| py.None(), |v| v.to_owned().unbind())
 }
 
 /// Split "<prefix><number>_<rest>" into (number, rest).
-fn split_numbered<'a>(s: &'a str, prefix: char) -> Option<(u64, &'a str)> {
+fn split_numbered(s: &str, prefix: char) -> Option<(u64, &str)> {
     let s = s.strip_prefix(prefix)?;
     let end = s.find(|c: char| !c.is_ascii_digit())?;
     let n = s[..end].parse().ok()?;
     Some((n, s[end..].strip_prefix('_')?))
 }
 
-/// tp_getattro body (with the HEAD lock held).
-pub unsafe extern "C" fn rootstate_getattr_unlocked(_obj: *mut PyObject, name: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let s = py::PyUnicode_AsUTF8(name);
-        if s.is_null() {
-            return null_mut();
-        }
-        let s = CStr::from_ptr(s).to_string_lossy();
-        let Some((ino, rest)) = split_numbered(&s, 'i') else {
-            let repr = py::PyObject_Repr(name);
-            let text = if repr.is_null() {
-                py::PyErr_Clear();
-                format!("'{s}'")
-            } else {
-                let t = CStr::from_ptr(py::PyUnicode_AsUTF8(repr)).to_string_lossy().into_owned();
-                py::Py_DECREF(repr);
-                t
-            };
-            return attribute_error(format!("root state has no attribute {text}"));
-        };
+/// The attribute `name` (with the HEAD lock held).
+///
+/// # Safety
+/// The GIL and the HEAD lock must be held.
+unsafe fn getattr_unlocked(py: Python<'_>, name: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+    let s = name.cast::<PyString>().map_err(|_| PyTypeError::new_err("bad argument type for built-in operation"))?.to_str()?;
+    let Some((ino, rest)) = split_numbered(s, 'i') else {
+        return Err(PyAttributeError::new_err(format!("root state has no attribute {}", name.repr()?)));
+    };
+    // SAFETY: per the contract (the lock keeps the lists stable).
+    unsafe {
         let Some((is, _)) = current_interp().filter(|&(_, n)| n as u64 == ino) else {
-            return attribute_error("no such interpreter state number".into());
+            return Err(PyAttributeError::new_err("no such interpreter state number"));
         };
         if let Some((tno, rest)) = split_numbered(rest, 't') {
             let Some(ts) = threads(is).into_iter().find(|&ts| (*ts).thread_id as u64 == tno) else {
-                return attribute_error("no such thread state number".into());
+                return Err(PyAttributeError::new_err("no such thread state number"));
             };
             if let Some(frameno) = rest.strip_prefix('f').and_then(|n| n.parse::<usize>().ok()) {
                 let fr = frames(ts);
                 return match fr.len().checked_sub(frameno + 1).and_then(|pos| fr.get(pos)) {
-                    Some(f) => py::Py_NewRef(f.0),
-                    None => attribute_error(format!("thread state has no frame numbered {frameno} from bottom")),
+                    Some(f) => Ok(Borrowed::from_ptr(py, f.0).to_owned().unbind()),
+                    None => Err(PyAttributeError::new_err(format!("thread state has no frame numbered {frameno} from bottom"))),
                 };
             }
             return match thread_fields(ts).into_iter().find(|f| f.name == rest) {
-                Some(f) => field_value(f.ptr),
-                None => attribute_error(format!("thread state has no attribute '{rest}'")),
+                Some(f) => Ok(field_value(py, f.ptr)),
+                None => Err(PyAttributeError::new_err(format!("thread state has no attribute '{rest}'"))),
             };
         }
         match interp_fields(is).into_iter().find(|f| f.name == rest) {
-            Some(f) => field_value(f.ptr),
-            None => attribute_error(format!("interpreter state has no attribute '{rest}'")),
+            Some(f) => Ok(field_value(py, f.ptr)),
+            None => Err(PyAttributeError::new_err(format!("interpreter state has no attribute '{rest}'"))),
         }
-    })
+    }
 }
 
-/// __dir__ body (with the HEAD lock held).
-pub unsafe extern "C" fn rootstate_dir_unlocked(_self: *mut PyObject, _args: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let list = py::PyList_New(0);
-        if list.is_null() {
-            return null_mut();
-        }
-        let mut names = Vec::new();
+/// The attribute names (with the HEAD lock held).
+///
+/// # Safety
+/// As [`getattr_unlocked`].
+unsafe fn dir_unlocked() -> Vec<String> {
+    let mut names = Vec::new();
+    // SAFETY: per the contract.
+    unsafe {
         if let Some((is, isno)) = current_interp() {
             names.extend(interp_fields(is).iter().map(|f| format!("i{isno}_{}", f.name)));
             for ts in threads(is) {
@@ -335,15 +289,52 @@ pub unsafe extern "C" fn rootstate_dir_unlocked(_self: *mut PyObject, _args: *mu
                 names.extend((0..frames(ts).len()).map(|n| format!("i{isno}_t{tid}_f{n}")));
             }
         }
-        for n in names {
-            let s = py_str(&n);
-            if s.is_null() || py::PyList_Append(list, s) == -1 {
-                py::Py_XDECREF(s);
-                py::Py_DECREF(list);
-                return null_mut();
-            }
-            py::Py_DECREF(s);
+    }
+    names
+}
+
+#[pyclass(module = "guppy.heapy.heapyc", name = "RootStateType", frozen, immutable_type)]
+#[doc = "The type of an object with special functionality that gives access to\ninternals of the Python interpreter and thread structures.  It is used\nas a top level root when traversing the heap to to make sure to find\nsome special objects that may otherwise be hidden.\n\nThere are no references from the RootState object to the special\nobjects. But the heap traversal and related functions defined for\nRootStateType look into the Python interpreter and thread structures.\nThe visibility is controlled by options set in the HeapView object\nwhich is passed to the traversal function. This makes it possible to\nhide an interpreter and/or some frames referring to system objects\nthat should not be traversed. (See the attributes\n'is_hiding_calling_interpreter' and 'limitframe' in HeapView.)\n\nThe objects found in interpreter and thread structures are related to\nthe RootState object via attributes with special names. These names\nhave a special form which will be described below. The name starts\nwith either an interpreter designator or a thread designator.  It is\nthen followed by the name of a member in the corresponding interpreter\nor thread structure. These names are the same as the names of the\nmembers in the C structures defining them. Some of the names may be\ndependent on the Python interpreter version used.\n\nThe attribute names are used for two purposes:\n\no To be the name used in the result of the 'relate' operation between\n  the RootState object and some object that is referred to via an\n  internal Python interpreter or thread structure.\n\no To be used as attribute names when selecting objects\n  from the RootState object. This may be used to get at such\n  an object knowing only its attribute name.\n\n\nAn attribute name is of one of the following three forms.\n\n    i<interpreter number>_<interpreter attribute>\n\n    i<interpreter number>_t<thread number>_<thread attribute>\n\n    i<interpreter number>_t<thread number>_f<frame number>\n\n<interpreter number>\n\nThe interpreter number identifies a particular interpreter structure.\nOften there is only one interpreter used, in which case the number is\n0. It is possible to use more than one interpreter. The interpreters\nare then numbered from 0 and up in the order they were started. [This\napplies as long as no interpreter is terminated while there is still a\nnewer interpreter running. Then the newer interpreters will be\nrenumbered. If this is found to be a problem, a solution may be\ndevised for a newer release.]\n\n<interpreter attribute>\n\nThe interpreter attribute is a member with PyObject pointer type \nin the PyInterpreterState structure and can be, but not limited to, \none of the following:\n\n    modules\n    sysdict\n    builtins\n    codec_search_path\n    codec_search_cache\n    codec_error_registry\n\n<thread number>\n\nThe thread numbers are taken from the thread identity number assigned\nby Python. [ In older versions without thread identity numbers the hex\naddress will be used.]\n\n<thread attribute>\n\nThe thread attribute is a member with PyObject pointer type \nin the PyThreadState structure and can be, but not limited to, \none of the following:\n\n    c_profileobj\n    c_traceobj\n    curexc_type\n    curexc_value\n    curexc_traceback\n    exc_type\n    exc_value\n    exc_traceback\n    dict\n    async_exc\n\n<frame number>\n\nThe frame list is treated specially. The frame list is continually\nchanged and the object that the frame member points to is not valid\nfor long enough to be useful. Therefore frames are referred to by a\nspecial designator using the format shown above with a frame\nnumber. The frame number is the number of the frame starting from 0\nbut counting in the reversed order of the frame list. Thus the first\nstarted frame is 0, and in general the most recent frame has a number\nthat is the number of frames it has before it in call order.\n"]
+pub struct RootState;
+
+#[pymethods]
+impl RootState {
+    /// Always the module's single instance.
+    #[new]
+    #[pyo3(signature = (*_args, **_kwds), text_signature = None)]
+    fn py_new(py: Python<'_>, _args: &Bound<'_, pyo3::types::PyTuple>, _kwds: Option<&Bound<'_, pyo3::types::PyDict>>) -> Py<RootState> {
+        // SAFETY: set at module init, before the type can be called.
+        root_state(py).expect("RootState is created at module init").clone().unbind()
+    }
+
+    /// Every attribute comes from the interpreter and thread states; the
+    /// root state has no ordinary ones.
+    fn __getattribute__(&self, name: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+        // SAFETY: the GIL is held; the lock is held for the lookup.
+        unsafe {
+            let _lock = HeadLock::acquire();
+            getattr_unlocked(name.py(), name)
         }
-        list
-    })
+    }
+
+    #[pyo3(text_signature = "($self, /)")]
+    /// Specialized __dir__ implementation for rootstate.
+    fn __dir__(&self) -> Vec<String> {
+        // SAFETY: as above.
+        unsafe {
+            let _lock = HeadLock::acquire();
+            dir_unlocked()
+        }
+    }
+
+    fn __repr__(&self) -> &'static str {
+        "RootState"
+    }
+}
+
+static ROOT_STATE: pyo3::sync::PyOnceLock<Py<RootState>> = pyo3::sync::PyOnceLock::new();
+
+/// The single RootState instance.
+pub fn root_state(py: Python<'_>) -> PyResult<&Bound<'_, RootState>> {
+    ROOT_STATE.get_or_try_init(py, || Py::new(py, RootState)).map(|r| r.bind(py))
 }

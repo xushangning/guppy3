@@ -14,7 +14,7 @@ use crate::ffi::{
     NyNodeSetObject, PyRefTracerEvent, PyRefTracerEvent_PyRefTracer_DESTROY, PyRefTracer_GetTracer, PyRefTracer_SetTracer,
 };
 use crate::iterate::{for_each_item, materialize};
-use crate::sets::{NyNodeSet_clrobj, NodeSet};
+use crate::sets::{clear_raw, NodeSet};
 use crate::visit::CONTINUE;
 
 /// The node sets of the live horizons, which the tracer updates. The sets
@@ -48,7 +48,7 @@ unsafe extern "C" fn horizon_tracer(v: *mut PyObject, event: PyRefTracerEvent, _
         unsafe {
             let saved = py::PyErr_GetRaisedException();
             for &hs in &registry().0 {
-                if NyNodeSet_clrobj(hs, v) == -1 {
+                if clear_raw(hs, v) == -1 {
                     py::Py_FatalError(c"could not clear object in nodeset".as_ptr());
                 }
             }

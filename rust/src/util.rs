@@ -12,16 +12,6 @@ impl Drop for Owned {
     }
 }
 
-/// Cast a Rust visit callback taking a typed argument to the C `visitproc`.
-macro_rules! as_visitproc {
-    ($f:expr, $arg:ty) => {
-        Some(std::mem::transmute::<
-            unsafe extern "C" fn(*mut pyo3::ffi::PyObject, *mut $arg) -> std::ffi::c_int,
-            unsafe extern "C" fn(*mut pyo3::ffi::PyObject, *mut std::ffi::c_void) -> std::ffi::c_int,
-        >($f))
-    };
-}
-
 /// Py_RETURN_TRUE / Py_RETURN_FALSE.
 pub unsafe fn py_bool(b: bool) -> *mut PyObject {
     py::Py_NewRef(if b { py::Py_True() } else { py::Py_False() })
@@ -54,21 +44,6 @@ macro_rules! visit {
     }};
 }
 
-/// heapyc's state. pyo3 modules load in one interpreter only, so the state
-/// is a process-wide global; it is filled in by the module init and lives
-/// until the process exits.
-pub static mut STATE: crate::ffi::HeapycState = unsafe { std::mem::zeroed() };
-
-/// The heapyc state (was the module state reached from a type).
-pub fn state() -> *mut crate::ffi::HeapycState {
-    &raw mut STATE
-}
-
-/// The heapyc state of one of heapyc's types (NyType_AssertModuleState).
-pub unsafe fn type_state(_type: *mut py::PyTypeObject) -> *mut crate::ffi::HeapycState {
-    state()
-}
-
 // ---- pyo3 helpers ------------------------------------------------------------
 
 use pyo3::prelude::*;
@@ -95,16 +70,6 @@ pub fn memo_kind<'py>(memo: &Bound<'py, PyDict>, kind: &Bound<'py, PyAny>) -> Py
     dict_setdefault(memo, kind, kind)
 }
 
-/// Hand a result to a C caller: a new reference, or NULL with the error set.
-pub fn into_raw<T>(py: Python<'_>, r: PyResult<Bound<'_, T>>) -> *mut py::PyObject {
-    match r {
-        Ok(b) => b.into_any().into_ptr(),
-        Err(e) => {
-            e.restore(py);
-            std::ptr::null_mut()
-        }
-    }
-}
 
 /// Debug check that a memo key is one whose hash and equality run no
 /// Python code (only builtin immutable types; NY_ASSERT_IMMUTABLE_BUILTIN).
@@ -113,9 +78,9 @@ pub fn assert_immutable_builtin(obj: &Bound<'_, PyAny>) {
     if obj.is_none() || obj.is_exact_instance_of::<PyBool>() || obj.is_exact_instance_of::<PyInt>() || obj.is_exact_instance_of::<PyString>() {
         return;
     }
-    // SAFETY: the state's type pointers are set at module init.
     let t = obj.get_type().as_type_ptr();
-    if t == unsafe { (*state()).NodeTuple_Type } // its hash does not depend on its items' hashes
+    let nodetuple = crate::nodetuple::nodetuple_type(obj.py()).map_or(std::ptr::null_mut(), |t| t.as_type_ptr());
+    if t == nodetuple // its hash does not depend on its items' hashes
         || t == crate::sets::immnodeset_type()
     {
         return;

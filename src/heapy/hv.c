@@ -1243,8 +1243,15 @@ PyDoc_STRVAR(hv_numedges_doc,
 \n\
 Return the number of edges from src to tgt.");
 
-static PyObject *
-hv_numedges(NyHeapViewObject *self, PyObject *args)
+/* hv_numedges: ported to Rust (rust/src/hv.rs). While NY_RUST_hv_numedges is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_numedges_c. */
+#ifdef NY_RUST_hv_numedges
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(hv_numedges)(NyHeapViewObject *self, PyObject *args)
 {
     NETravArg ta;
     if (!PyArg_ParseTuple(args, "OO:numedges", &ta.src, &ta.tgt))
@@ -1260,6 +1267,7 @@ hv_numedges(NyHeapViewObject *self, PyObject *args)
     NY_START_WORLD();
     return PyLong_FromSsize_t(ta.ne);
 }
+#undef NY_C_NAME
 
 typedef struct {
     NyHeapViewObject *hv;
@@ -1290,8 +1298,15 @@ PyDoc_STRVAR(hv_reachable_doc,
 Return the set of objects reached via a path in the visible heap as\n\
 defined by HV, from some object in X, avoiding any object in Y.");
 
-static PyObject *
-hv_reachable(NyHeapViewObject *self, PyObject *args, PyObject *kwds)
+/* hv_reachable: ported to Rust (rust/src/hv.rs). While NY_RUST_hv_reachable is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_reachable_c. */
+#ifdef NY_RUST_hv_reachable
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(hv_reachable)(NyHeapViewObject *self, PyObject *args, PyObject *kwds)
 {
     RATravArg ta;
     NySTWWorkList to_visit;
@@ -1333,6 +1348,7 @@ err_start:
     Py_CLEAR(ta.visited);
     return NULL;
 }
+#undef NY_C_NAME
 
 static int
 hv_ra_rec_e(PyObject *obj, RATravArg *ta)
@@ -1358,8 +1374,15 @@ Return the set of objects reached via a path in the visible heap as\n\
 defined by HV, from some object in X, avoiding any object in Y except\n\
 at the end of the path.");
 
-static PyObject *
-hv_reachable_x(NyHeapViewObject *self, PyObject *args, PyObject *kwds)
+/* hv_reachable_x: ported to Rust (rust/src/hv.rs). While NY_RUST_hv_reachable_x is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_reachable_x_c. */
+#ifdef NY_RUST_hv_reachable_x
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(hv_reachable_x)(NyHeapViewObject *self, PyObject *args, PyObject *kwds)
 {
     RATravArg ta;
     NySTWWorkList to_visit;
@@ -1401,6 +1424,7 @@ err_start:
     Py_CLEAR(ta.visited);
     return NULL;
 }
+#undef NY_C_NAME
 
 Py_ssize_t
 hv_get_member_offset(PyTypeObject *type, char *member_name)
@@ -1748,8 +1772,15 @@ PyDoc_STRVAR(hv_shpathstep_doc,
 "\n"
 "See also: shpgraph_algorithm in Path.py.");
 
-static PyObject *
-hv_shpathstep(NyHeapViewObject *self, PyObject *args, PyObject *kwds)
+/* hv_shpathstep: ported to Rust (rust/src/hv.rs). While NY_RUST_hv_shpathstep is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_shpathstep_c. */
+#ifdef NY_RUST_hv_shpathstep
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(hv_shpathstep)(NyHeapViewObject *self, PyObject *args, PyObject *kwds)
 {
     ShPathTravArg ta;
     static char *kwlist[] = {"G", "U", "S", "AvoidEdges", "find_one", NULL};
@@ -1782,6 +1813,7 @@ err_start:
     Py_CLEAR(ta.V);
     return NULL;
 }
+#undef NY_C_NAME
 
 
 
@@ -2082,8 +2114,15 @@ urco_traverse(PyObject *obj, URCOTravArg *ta)
     return 0;
 }
 
-static PyObject *
-hv_update_referrers_completely(NyHeapViewObject *self, PyObject *args)
+/* hv_update_referrers_completely: ported to Rust (rust/src/hv.rs). While NY_RUST_hv_update_referrers_completely is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_update_referrers_completely_c. */
+#ifdef NY_RUST_hv_update_referrers_completely
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(hv_update_referrers_completely)(NyHeapViewObject *self, PyObject *args)
 {
     URCOTravArg ta;
     PyObject *objects = NULL, *result = NULL, *_hiding_tag_ = NULL;
@@ -2127,6 +2166,7 @@ err:
     Py_CLEAR(objects);
     return result;
 }
+#undef NY_C_NAME
 
 static PyMethodDef hv_methods[] = {
     {"cli_and", (PyCFunction)hv_cli_and, METH_VARARGS, hv_cli_and_doc},

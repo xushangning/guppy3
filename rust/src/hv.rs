@@ -649,3 +649,331 @@ unsafe fn update_referrers(
     }
     true
 }
+
+// ---------------------------------------------------------------------------
+// Paths and reachability
+// ---------------------------------------------------------------------------
+
+#[repr(C)]
+struct NETravArg {
+    src: *mut PyObject,
+    tgt: *mut PyObject,
+    ne: isize,
+}
+
+unsafe extern "C" fn hv_ne_rec(obj: *mut PyObject, ta: *mut NETravArg) -> c_int {
+    if obj == (*ta).tgt {
+        (*ta).ne += 1;
+    }
+    0
+}
+
+/// `HV.numedges(src, tgt) -> int`: number of edges from src to tgt.
+#[cfg_attr(ported = "hv_numedges", no_mangle)]
+pub unsafe extern "C" fn hv_numedges(self_: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
+    ffi_guard(|| unsafe {
+        let mut ta = NETravArg { src: null_mut(), tgt: null_mut(), ne: 0 };
+        if py::PyArg_ParseTuple(args, c"OO:numedges".as_ptr(), &mut ta.src as *mut _, &mut ta.tgt as *mut _) == 0 {
+            return null_mut();
+        }
+        let _world = StopWorld::new();
+        if hv_std_traverse(self_, ta.src, as_visitproc!(hv_ne_rec, NETravArg), (&raw mut ta).cast()) == -1 {
+            return null_mut();
+        }
+        py::PyLong_FromSsize_t(ta.ne)
+    })
+}
+check_sig!(hv_numedges: Method);
+
+#[repr(C)]
+struct RATravArg {
+    hv: *mut NyHeapViewObject,
+    start: *mut NyNodeSetObject,
+    avoid: *mut NyNodeSetObject,
+    visited: *mut NyNodeSetObject,
+    to_visit: *mut WorkList,
+}
+
+/// Visit for `reachable`: skip avoided objects, then visit each once.
+unsafe extern "C" fn hv_ra_rec(obj: *mut PyObject, ta: *mut RATravArg) -> c_int {
+    let ta = &mut *ta;
+    match NyNodeSet_hasobj(ta.avoid, obj) {
+        -1 => return -1,
+        0 => {}
+        _ => return 0,
+    }
+    match NyNodeSet_setobj(ta.visited, obj) {
+        0 => (*ta.to_visit).push(obj),
+        r if r < 0 => r,
+        _ => 0,
+    }
+}
+
+/// Visit for `reachable_x`: like hv_ra_rec, but avoided objects are still
+/// included in the result (they are only not traversed further).
+unsafe extern "C" fn hv_ra_rec_e(obj: *mut PyObject, ta: *mut RATravArg) -> c_int {
+    let ta = &mut *ta;
+    match NyNodeSet_setobj(ta.visited, obj) {
+        0 => {}
+        r if r < 0 => return r,
+        _ => return 0,
+    }
+    match NyNodeSet_hasobj(ta.avoid, obj) {
+        -1 => -1,
+        0 => (*ta.to_visit).push(obj),
+        _ => 0,
+    }
+}
+
+unsafe fn reachable_common(
+    self_: *mut NyHeapViewObject,
+    args: *mut PyObject,
+    kwds: *mut PyObject,
+    visit: visitproc,
+) -> *mut PyObject {
+    let nodeset_type = (*(*(*self_).ms).nodeset_exports).nodeset_type;
+    let mut ta = RATravArg {
+        hv: self_,
+        start: null_mut(),
+        avoid: null_mut(),
+        visited: null_mut(),
+        to_visit: null_mut(),
+    };
+    let kwlist = [c"start".as_ptr(), c"avoid".as_ptr(), null()];
+    if py::PyArg_ParseTupleAndKeywords(
+        args,
+        kwds,
+        c"O!O!:reachable".as_ptr(),
+        kwlist.as_ptr(),
+        nodeset_type,
+        &mut ta.start as *mut _,
+        nodeset_type,
+        &mut ta.avoid as *mut _,
+    ) == 0
+    {
+        return null_mut();
+    }
+    let _world = StopWorld::new();
+    let mut to_visit = WorkList::new();
+    ta.to_visit = &mut to_visit;
+    let ta_ptr: *mut c_void = (&raw mut ta).cast();
+    let ok = (|| {
+        if to_visit.init((*self_).ms) == -1 {
+            return false;
+        }
+        ta.visited = hv_mutnodeset_new(self_);
+        if ta.visited.is_null() || NyNodeSet_iterate(ta.start, visit, ta_ptr) == -1 {
+            return false;
+        }
+        while to_visit.len() > 0 {
+            let obj = to_visit.pop();
+            if obj.is_null() || hv_std_traverse(self_, obj, visit, ta_ptr) == -1 {
+                return false;
+            }
+        }
+        hv_cleanup_mutset(self_, ta.visited) != -1
+    })();
+    if ok {
+        ta.visited.cast()
+    } else {
+        py::Py_XDECREF(ta.visited.cast());
+        null_mut()
+    }
+}
+
+/// `HV.reachable(X, Y) -> NodeSet`: reached from X avoiding Y.
+#[cfg_attr(ported = "hv_reachable", no_mangle)]
+pub unsafe extern "C" fn hv_reachable(self_: *mut NyHeapViewObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
+    ffi_guard(|| unsafe { reachable_common(self_, args, kwds, as_visitproc!(hv_ra_rec, RATravArg)) })
+}
+check_sig!(hv_reachable: MethodKw);
+
+/// `HV.reachable_x(X, Y) -> NodeSet`: as reachable, but objects in Y that
+/// are reached are included (not traversed).
+#[cfg_attr(ported = "hv_reachable_x", no_mangle)]
+pub unsafe extern "C" fn hv_reachable_x(self_: *mut NyHeapViewObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
+    ffi_guard(|| unsafe { reachable_common(self_, args, kwds, as_visitproc!(hv_ra_rec_e, RATravArg)) })
+}
+check_sig!(hv_reachable_x: MethodKw);
+
+#[repr(C)]
+#[allow(non_snake_case)]
+struct ShPathTravArg {
+    hv: *mut NyHeapViewObject,
+    U: *mut NyNodeSetObject,
+    S: *mut NyNodeSetObject,
+    V: *mut NyNodeSetObject,
+    P: *mut NyNodeGraphObject,
+    edgestoavoid: *mut NyNodeGraphObject,
+    u: *mut PyObject,
+    find_one_flag: c_int,
+}
+
+unsafe extern "C" fn hv_shpath_inner(v: *mut PyObject, ta: *mut ShPathTravArg) -> c_int {
+    let ta = &mut *ta;
+    if !ta.edgestoavoid.is_null() {
+        let Some(edges) = crate::nodegraph::region(ta.edgestoavoid, ta.u) else {
+            return -1;
+        };
+        if edges.iter().any(|e| e.tgt == v) {
+            return 0;
+        }
+    }
+    match NyNodeSet_hasobj(ta.S, v) {
+        -1 => return -1,
+        0 => {}
+        _ => return 0,
+    }
+    let r = NyNodeSet_setobj(ta.V, v);
+    if r == -1 {
+        return -1;
+    }
+    if (r == 0 || ta.find_one_flag == 0) && NyNodeGraph_AddEdge(ta.P, v, ta.u) == -1 {
+        return -1;
+    }
+    0
+}
+
+unsafe extern "C" fn hv_shpath_outer(u: *mut PyObject, ta: *mut ShPathTravArg) -> c_int {
+    let t = &mut *ta;
+    let own: [*mut PyObject; 6] = [t.hv.cast(), t.S.cast(), t.V.cast(), t.P.cast(), t.edgestoavoid.cast(), t.U.cast()];
+    if own.contains(&u) {
+        return 0;
+    }
+    t.u = u;
+    hv_std_traverse(t.hv, u, as_visitproc!(hv_shpath_inner, ShPathTravArg), ta.cast())
+}
+
+/// `HV.shpathstep(G, U, S[, AvoidEdges, find_one]) -> NodeSet`: one step of
+/// the shortest-path search; adds the new edges to G and returns the new
+/// frontier.
+#[cfg_attr(ported = "hv_shpathstep", no_mangle)]
+pub unsafe extern "C" fn hv_shpathstep(self_: *mut NyHeapViewObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
+    ffi_guard(|| unsafe {
+        let ms = (*self_).ms;
+        let nodeset_type = (*(*ms).nodeset_exports).nodeset_type;
+        let mut ta = ShPathTravArg {
+            hv: self_,
+            U: null_mut(),
+            S: null_mut(),
+            V: null_mut(),
+            P: null_mut(),
+            edgestoavoid: null_mut(),
+            u: null_mut(),
+            find_one_flag: 0,
+        };
+        let kwlist = [c"G".as_ptr(), c"U".as_ptr(), c"S".as_ptr(), c"AvoidEdges".as_ptr(), c"find_one".as_ptr(), null()];
+        if py::PyArg_ParseTupleAndKeywords(
+            args,
+            kwds,
+            c"O!O!O!|O!i:shpathstep".as_ptr(),
+            kwlist.as_ptr(),
+            (*ms).NodeGraph_Type,
+            &mut ta.P as *mut _,
+            nodeset_type,
+            &mut ta.U as *mut _,
+            nodeset_type,
+            &mut ta.S as *mut _,
+            (*ms).NodeGraph_Type,
+            &mut ta.edgestoavoid as *mut _,
+            &mut ta.find_one_flag as *mut c_int,
+        ) == 0
+        {
+            return null_mut();
+        }
+        if !ta.edgestoavoid.is_null() && (*ta.edgestoavoid).used_size == 0 {
+            ta.edgestoavoid = null_mut();
+        }
+        let _world = StopWorld::new();
+        ta.V = hv_mutnodeset_new(self_);
+        if ta.V.is_null() {
+            return null_mut();
+        }
+        if NyNodeSet_iterate(ta.U, as_visitproc!(hv_shpath_outer, ShPathTravArg), (&raw mut ta).cast()) == -1 {
+            py::Py_DECREF(ta.V.cast());
+            return null_mut();
+        }
+        ta.V.cast()
+    })
+}
+check_sig!(hv_shpathstep: MethodKw);
+
+#[repr(C)]
+struct URCOTravArg {
+    hv: *mut NyHeapViewObject,
+    rg: *mut NyNodeGraphObject,
+    retainer: *mut PyObject,
+    num: c_int,
+}
+
+unsafe extern "C" fn urco_traverse(obj: *mut PyObject, ta: *mut URCOTravArg) -> c_int {
+    let ta = &mut *ta;
+    match hv_is_obj_hidden(ta.hv, obj) {
+        -1 => return -1,
+        0 => {}
+        _ => return 0,
+    }
+    if NyNodeGraph_AddEdge(ta.rg, obj, ta.retainer) == -1 {
+        return -1;
+    }
+    ta.num += 1;
+    0
+}
+
+/// Sets the view's hiding tag to None for the guard's lifetime (borrowed,
+/// like the C code) and restores the original on drop.
+struct TagOverride(*mut NyHeapViewObject, *mut PyObject);
+
+impl Drop for TagOverride {
+    fn drop(&mut self) {
+        unsafe { (*self.0)._hiding_tag_ = self.1 };
+    }
+}
+
+/// `HV.update_referrers_completely(X:NodeGraph)`: rebuild X with the
+/// referrers of every object in the heap (experimental).
+#[cfg_attr(ported = "hv_update_referrers_completely", no_mangle)]
+pub unsafe extern "C" fn hv_update_referrers_completely(self_: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
+    ffi_guard(|| unsafe {
+        let ms = (*self_).ms;
+        let mut ta = URCOTravArg { hv: self_, rg: null_mut(), retainer: null_mut(), num: 0 };
+        if py::PyArg_ParseTuple(args, c"O!:update_referrers_completely".as_ptr(), (*ms).NodeGraph_Type, &mut ta.rg as *mut _) == 0 {
+            return null_mut();
+        }
+        let objects = gc_get_objects(ms);
+        if objects.is_null() {
+            return null_mut();
+        }
+        let _objects = Owned(objects);
+        let len = py::PyList_Size(objects);
+        if len == -1 {
+            return null_mut();
+        }
+        NyNodeGraph_Clear(ta.rg);
+
+        let _world = StopWorld::new();
+        let hiding_tag = (*self_)._hiding_tag_;
+        (*self_)._hiding_tag_ = py::Py_None();
+        let _restore = TagOverride(self_, hiding_tag);
+        let nodeset_type = (*(*ms).nodeset_exports).nodeset_type;
+        for i in 0..len {
+            let retainer = py::PyList_GET_ITEM(objects, i);
+            ta.num = 0;
+            if retainer == ta.rg.cast() || py::PyObject_TypeCheck(retainer, (*ms).NodeGraph_Type) != 0 {
+                continue; // Note 22/11 2004
+            }
+            ta.retainer = if py::PyObject_TypeCheck(retainer, nodeset_type) != 0
+                && (*retainer.cast::<NyNodeSetObject>())._hiding_tag_ == hiding_tag
+            {
+                py::Py_None()
+            } else {
+                retainer
+            };
+            if hv_std_traverse(self_, retainer, as_visitproc!(urco_traverse, URCOTravArg), (&raw mut ta).cast()) == -1 {
+                return null_mut();
+            }
+        }
+        py::Py_NewRef(py::Py_None())
+    })
+}
+check_sig!(hv_update_referrers_completely: Method);

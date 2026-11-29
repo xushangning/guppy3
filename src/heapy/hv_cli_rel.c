@@ -19,6 +19,7 @@
 #include "relation.h"
 #include "stoptheworld.h"
 #include "utils.h"
+#include "port.h"
 
 const char hv_cli_inrel_doc[] = PyDoc_STR(
 "HV.cli_inrel(referrers, memo) -> ObjectClassifier\n"
@@ -49,7 +50,7 @@ rel_dealloc(NyRelationObject *op)
     Py_TRASHCAN_END
 }
 
-static PyObject *
+PyObject *
 NyRelation_SubTypeNew(PyTypeObject *type, int kind, PyObject *relator)
 {
     NyRelationObject *rel = (NyRelationObject *)type->tp_alloc(type, 1);
@@ -66,8 +67,15 @@ NyRelation_New(struct HeapycState *ms, int kind, PyObject *relator)
     return (NyRelationObject *)NyRelation_SubTypeNew(ms->Relation_Type, kind, relator);
 }
 
-static PyObject *
-rel_new(PyTypeObject *type, PyObject *args, PyObject *kwds)
+/* rel_new: ported to Rust (rust/src/relation.rs). While NY_RUST_rel_new is defined
+   (PORTED in rust/build.rs) this C version is compiled as rel_new_c. */
+#ifdef NY_RUST_rel_new
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(rel_new)(PyTypeObject *type, PyObject *args, PyObject *kwds)
 {
     int kind;
     PyObject *relator;
@@ -85,6 +93,7 @@ rel_new(PyTypeObject *type, PyObject *args, PyObject *kwds)
     }
     return NyRelation_SubTypeNew(type, kind, relator);
 }
+#undef NY_C_NAME
 
 
 static int
@@ -102,8 +111,15 @@ rel_clear(NyRelationObject *op)
     return 0;
 }
 
-static Py_hash_t
-rel_hash(NyRelationObject *op)
+/* rel_hash: ported to Rust (rust/src/relation.rs). While NY_RUST_rel_hash is defined
+   (PORTED in rust/build.rs) this C version is compiled as rel_hash_c. */
+#ifdef NY_RUST_rel_hash
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+Py_hash_t
+NY_C_NAME(rel_hash)(NyRelationObject *op)
 {
     Py_hash_t x = PyObject_Hash(op->relator);
     if (x == -1)
@@ -113,9 +129,17 @@ rel_hash(NyRelationObject *op)
         x = -2;
     return x;
 }
+#undef NY_C_NAME
 
-static PyObject *
-rel_richcompare(PyObject *v, PyObject *w, int op)
+/* rel_richcompare: ported to Rust (rust/src/relation.rs). While NY_RUST_rel_richcompare is defined
+   (PORTED in rust/build.rs) this C version is compiled as rel_richcompare_c. */
+#ifdef NY_RUST_rel_richcompare
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(rel_richcompare)(PyObject *v, PyObject *w, int op)
 {
     struct HeapycState *ms = NyType_AssertModuleState(Py_TYPE(v), &heapyc_def);
     NyRelationObject *vr, *wr;
@@ -144,6 +168,7 @@ rel_richcompare(PyObject *v, PyObject *w, int op)
     }
     return PyObject_RichCompare(vr->relator, wr->relator, op);
 }
+#undef NY_C_NAME
 
 static PyMethodDef rel_methods[] = {
     {0} /* sentinel */

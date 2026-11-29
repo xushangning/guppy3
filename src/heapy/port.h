@@ -6,6 +6,31 @@ typedef struct NyHeapViewObject NyHeapViewObject;
 typedef struct NyNodeGraphObject NyNodeGraphObject;
 typedef struct NyNodeSetObject NyNodeSetObject;
 typedef struct NyObjectClassifierObject NyObjectClassifierObject;
+typedef struct NyRelationObject NyRelationObject;
+
+#include <stdbool.h>
+
+/* Horizon objects and their registry (were private to horizon.c) */
+typedef struct _NyHorizonObject {
+    PyObject_HEAD
+    struct _NyHorizonObject *next;
+    NyNodeSetObject *hs;
+    bool installed;
+} NyHorizonObject;
+
+struct NyHorizonRegistry {
+    NyHorizonObject *horizons;
+#if NY_MASKED_VERSION_HEX >= Py_PACK_VERSION(3, 15)
+    int replaced;
+#elif NY_MASKED_VERSION_HEX < Py_PACK_VERSION(3, 13)
+    PyObject *types;
+#endif
+};
+extern struct NyHorizonRegistry rm;
+#if NY_MASKED_VERSION_HEX >= Py_PACK_VERSION(3, 13)
+extern PyMutex rm_mutex;
+extern PyMutex tracer_mutex;
+#endif
 
 /* Prototypes of heapyc functions that used to be `static` in their C file and
    are now either implemented in Rust (rust/src) or called from Rust.
@@ -35,6 +60,16 @@ int hv_update_static_types(NyHeapViewObject *hv, PyObject *it);
 NyNodeGraphObject *NyNodeGraph_SubtypeNew(PyTypeObject *type);
 void ng_maybesortetc(NyNodeGraphObject *ng);
 
+/* hv_cli_rel.c */
+PyObject *NyRelation_SubTypeNew(PyTypeObject *type, int kind, PyObject *relator);
+
+/* horizon.c */
+int horizon_install(void);
+int horizon_update_trav(PyObject *obj, NyHorizonObject *ta);
+#if NY_MASKED_VERSION_HEX >= Py_PACK_VERSION(3, 13)
+int horizon_tracer(PyObject *v, PyRefTracerEvent event, void *data);
+#endif
+
 /* rootstate.c */
 PyObject *rootstate_getattr_unlocked(PyObject *obj, PyObject *name);
 
@@ -53,6 +88,20 @@ NyNodeSetObject *hv_relimg(NyHeapViewObject *hv, PyObject *S);
 int hv_set_limitframe(NyHeapViewObject *self, PyObject *arg, void *unused);
 PyObject *hv_get_limitframe(NyHeapViewObject *self, void *unused);
 PyObject *hv_update_referrers(NyHeapViewObject *self, PyObject *args);
+PyObject *hv_numedges(NyHeapViewObject *self, PyObject *args);
+PyObject *hv_reachable(NyHeapViewObject *self, PyObject *args, PyObject *kwds);
+PyObject *hv_reachable_x(NyHeapViewObject *self, PyObject *args, PyObject *kwds);
+PyObject *hv_shpathstep(NyHeapViewObject *self, PyObject *args, PyObject *kwds);
+PyObject *hv_update_referrers_completely(NyHeapViewObject *self, PyObject *args);
+
+/* rust/src/relation.rs */
+PyObject *rel_new(PyTypeObject *type, PyObject *args, PyObject *kwds);
+Py_hash_t rel_hash(NyRelationObject *op);
+PyObject *rel_richcompare(PyObject *v, PyObject *w, int op);
+
+/* rust/src/horizon.rs */
+PyObject *horizon_new(PyTypeObject *type, PyObject *args, PyObject *kwds);
+PyObject *horizon_news(NyHorizonObject *self, PyObject *arg);
 
 /* rust/src/nodegraph.rs */
 PyObject *ng_new(PyTypeObject *type, PyObject *args, PyObject *kwds);

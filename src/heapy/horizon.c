@@ -10,6 +10,7 @@
 #include "hv.h"
 #include "stoptheworld.h"
 #include "utils.h"
+#include "port.h"
 
 PyDoc_STRVAR(horizon_doc,
 "Horizon(X:iterable)\n"
@@ -28,33 +29,21 @@ PyDoc_STRVAR(horizon_doc,
 
 
 
-typedef struct _NyHorizonObject {
-    PyObject_HEAD
-    struct _NyHorizonObject *next;
-    NyNodeSetObject *hs;
-    bool installed;
-} NyHorizonObject;
+/* NyHorizonObject: see port.h */
 
 /* Horizon Management
    The struct rm must be a static/global singleton, since it is intimately bound to patching
  */
 
-static struct {
-    NyHorizonObject *horizons;
-#if NY_MASKED_VERSION_HEX >= Py_PACK_VERSION(3, 15)
-    int replaced;
-#elif NY_MASKED_VERSION_HEX < Py_PACK_VERSION(3, 13)
-    PyObject *types;
-#endif
-} rm;
+struct NyHorizonRegistry rm;  /* layout in port.h */
 
 static void
 horizon_on_dealloc(PyObject *v);
 
 #if NY_MASKED_VERSION_HEX >= Py_PACK_VERSION(3, 13)
 /* Post 3.13: Implemented via PyRefTracer */
-static PyMutex rm_mutex = {0};
-static PyMutex tracer_mutex = {0};
+PyMutex rm_mutex = {0};     /* shared with rust/src/horizon.rs */
+PyMutex tracer_mutex = {0};
 
 #ifdef Py_GIL_DISABLED
 # define Py_BUILD_CORE
@@ -67,7 +56,7 @@ static PyMutex tracer_mutex = {0};
 #endif
 #define RM_UNLOCK() PyMutex_Unlock(&rm_mutex)
 
-static int
+int
 horizon_tracer(PyObject *v, PyRefTracerEvent event, void *data)
 {
     if (event == PyRefTracer_DESTROY)
@@ -80,7 +69,7 @@ horizon_tracer(PyObject *v, PyRefTracerEvent event, void *data)
     return 0;
 }
 
-static int
+int
 horizon_install(void)
 {
 # if NY_MASKED_VERSION_HEX >= Py_PACK_VERSION(3, 14)
@@ -136,7 +125,7 @@ horizon_get_org_dealloc(PyTypeObject *t)
     Py_FatalError("no original destructor found");
 }
 
-static int
+int
 horizon_install(void)
 {
     return 0;
@@ -290,7 +279,7 @@ horizon_dealloc(NyHorizonObject *v)
     Py_TRASHCAN_END
 }
 
-static int
+int
 horizon_update_trav(PyObject *obj, NyHorizonObject *ta) {
     int r;
     r = NyNodeSet_setobj(ta->hs, obj);
@@ -309,8 +298,15 @@ horizon_update_trav(PyObject *obj, NyHorizonObject *ta) {
     return 0;
 }
 
-static PyObject *
-horizon_new(PyTypeObject *type, PyObject *args, PyObject *kwds)
+/* horizon_new: ported to Rust (rust/src/horizon.rs). While NY_RUST_horizon_new is defined
+   (PORTED in rust/build.rs) this C version is compiled as horizon_new_c. */
+#ifdef NY_RUST_horizon_new
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(horizon_new)(PyTypeObject *type, PyObject *args, PyObject *kwds)
 {
     struct HeapycState *ms = NyType_AssertModuleState(type, &heapyc_def);
     PyObject *X;
@@ -365,6 +361,7 @@ err:
     return NULL;
 
 }
+#undef NY_C_NAME
 
 typedef struct {
     NyHorizonObject *rg;
@@ -398,8 +395,15 @@ PyDoc_STRVAR(news_doc,
 );
 
 
-static PyObject *
-horizon_news(NyHorizonObject *self, PyObject *arg)
+/* horizon_news: ported to Rust (rust/src/horizon.rs). While NY_RUST_horizon_news is defined
+   (PORTED in rust/build.rs) this C version is compiled as horizon_news_c. */
+#ifdef NY_RUST_horizon_news
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(horizon_news)(NyHorizonObject *self, PyObject *arg)
 {
     struct HeapycState *ms = NyType_AssertModuleState(Py_TYPE(self), &heapyc_def);
     NewsTravArg ta;
@@ -431,6 +435,7 @@ err:
     Py_CLEAR(mat);
     return NULL;
 }
+#undef NY_C_NAME
 
 
 static PyMethodDef horizon_methods[] = {

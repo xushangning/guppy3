@@ -20,7 +20,9 @@ mod hv_cli;
 mod classifier;
 mod cli_and;
 mod cli_dictof;
+mod horizon;
 mod nodegraph;
+mod relation;
 mod rootstate;
 
 extern "C" {

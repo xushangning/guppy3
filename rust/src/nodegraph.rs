@@ -87,7 +87,7 @@ check_sig!(ng_get_range: Getter);
 
 /// Edges with source `key`, as a slice into the (sorted) edge array.
 /// None with an exception set on error.
-unsafe fn region<'a>(ng: *mut NyNodeGraphObject, key: *mut PyObject) -> Option<&'a [NyNodeGraphEdge]> {
+pub(crate) unsafe fn region<'a>(ng: *mut NyNodeGraphObject, key: *mut PyObject) -> Option<&'a [NyNodeGraphEdge]> {
     let mut lo: *mut NyNodeGraphEdge = null_mut();
     let mut hi: *mut NyNodeGraphEdge = null_mut();
     if NyNodeGraph_Region(ng, key, &mut lo, &mut hi) == -1 {

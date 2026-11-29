@@ -153,3 +153,98 @@ pub unsafe extern "C" fn horizon_news(self_: *mut NyHorizonObject, arg: *mut PyO
     })
 }
 check_sig!(horizon_news: unsafe extern "C" fn(*mut NyHorizonObject, *mut PyObject) -> *mut PyObject);
+
+// ---- deallocation tracking (PyRefTracer) ------------------------------------
+
+/// Forget a deallocated object in every horizon.
+unsafe fn horizon_on_dealloc(v: *mut PyObject) {
+    let saved = py::PyErr_GetRaisedException();
+    {
+        let _rm = rm_lock();
+        // Read the list after Python found this tracer in its global state.
+        fence(Ordering::Acquire);
+        let mut r = rm.horizons;
+        while !r.is_null() {
+            if NyNodeSet_clrobj((*r).hs, v) == -1 {
+                py::Py_FatalError(c"could not clear object in nodeset".as_ptr());
+            }
+            r = (*r).next;
+        }
+    }
+    py::PyErr_SetRaisedException(saved);
+}
+
+/// The PyRefTracer callback installed while any horizon exists.
+#[cfg_attr(ported = "horizon_tracer", no_mangle)]
+pub unsafe extern "C" fn horizon_tracer(v: *mut PyObject, event: PyRefTracerEvent, _data: *mut std::ffi::c_void) -> c_int {
+    if event == PyRefTracerEvent_PyRefTracer_DESTROY {
+        horizon_on_dealloc(v);
+    }
+    0
+}
+check_sig!(horizon_tracer: Tracer);
+
+/// Install the tracer (with tracer_mutex held). Fails if another tracer is
+/// installed (racy against other tracers: there is no lock to take).
+#[cfg_attr(ported = "horizon_install", no_mangle)]
+pub unsafe extern "C" fn horizon_install() -> c_int {
+    if PyRefTracer_GetTracer(null_mut()).is_some() {
+        py::PyErr_SetString(py::PyExc_RuntimeError, c"PyRefTracer busy".as_ptr());
+        return -1;
+    }
+    PyRefTracer_SetTracer(Some(horizon_tracer), null_mut())
+}
+check_sig!(horizon_install: unsafe extern "C" fn() -> c_int);
+
+unsafe fn horizon_uninstall() {
+    let ours: Tracer = horizon_tracer;
+    if PyRefTracer_GetTracer(null_mut()).map(|f| f as usize) != Some(ours as usize) {
+        return;
+    }
+    if PyRefTracer_SetTracer(None, null_mut()) == -1 {
+        py::Py_FatalError(c"PyRefTracer_SetTracer errored".as_ptr());
+    }
+}
+
+/// Unlink a horizon; uninstall the tracer when it was the last one.
+unsafe fn horizon_remove(v: *mut NyHorizonObject) {
+    let _tracer = MutexGuard::lock(&raw mut tracer_mutex);
+    let should_uninstall = {
+        let _rm = rm_lock();
+        let mut p: *mut *mut NyHorizonObject = &raw mut rm.horizons;
+        while *p != v {
+            if (*p).is_null() {
+                py::Py_FatalError(c"no such horizon found".as_ptr());
+            }
+            p = &raw mut (**p).next;
+        }
+        *p = (*v).next;
+        rm.horizons.is_null()
+    };
+    if should_uninstall {
+        horizon_uninstall();
+    }
+}
+
+#[cfg_attr(ported = "horizon_dealloc", no_mangle)]
+pub unsafe extern "C" fn horizon_dealloc(v: *mut NyHorizonObject) {
+    let tp = py::Py_TYPE(v.cast());
+    if (*v).installed {
+        horizon_remove(v);
+    }
+    py::Py_XDECREF(std::mem::replace(&mut (*v).hs, null_mut()).cast());
+    ((*tp).tp_free.expect("Horizon type without tp_free"))(v.cast());
+    py::Py_DECREF(tp.cast());
+}
+check_sig!(horizon_dealloc: unsafe extern "C" fn(*mut NyHorizonObject));
+
+/// Add obj to the horizon's set (visit callback for its construction).
+#[cfg_attr(ported = "horizon_update_trav", no_mangle)]
+pub unsafe extern "C" fn horizon_update_trav(obj: *mut PyObject, ta: *mut NyHorizonObject) -> c_int {
+    if NyNodeSet_setobj((*ta).hs, obj) == -1 {
+        -1
+    } else {
+        0
+    }
+}
+check_sig!(horizon_update_trav: unsafe extern "C" fn(*mut PyObject, *mut NyHorizonObject) -> c_int);

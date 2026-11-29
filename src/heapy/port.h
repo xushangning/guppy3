@@ -138,6 +138,7 @@ int rel_clear(NyRelationObject *op);
 /* rust/src/horizon.rs */
 PyObject *horizon_new(PyTypeObject *type, PyObject *args, PyObject *kwds);
 PyObject *horizon_news(NyHorizonObject *self, PyObject *arg);
+void horizon_dealloc(NyHorizonObject *v);
 
 /* rust/src/nodegraph.rs: methods and type slots (NyNodeGraph_* are in
    nodegraph.h) */

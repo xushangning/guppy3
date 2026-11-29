@@ -56,8 +56,15 @@ PyMutex tracer_mutex = {0};
 #endif
 #define RM_UNLOCK() PyMutex_Unlock(&rm_mutex)
 
+/* horizon_tracer: ported to Rust (rust/src/horizon.rs). While NY_RUST_horizon_tracer is defined
+   (PORTED in rust/build.rs) this C version is compiled as horizon_tracer_c. */
+#ifdef NY_RUST_horizon_tracer
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-horizon_tracer(PyObject *v, PyRefTracerEvent event, void *data)
+NY_C_NAME(horizon_tracer)(PyObject *v, PyRefTracerEvent event, void *data)
 {
     if (event == PyRefTracer_DESTROY)
         horizon_on_dealloc(v);
@@ -68,9 +75,17 @@ horizon_tracer(PyObject *v, PyRefTracerEvent event, void *data)
 
     return 0;
 }
+#undef NY_C_NAME
 
+/* horizon_install: ported to Rust (rust/src/horizon.rs). While NY_RUST_horizon_install is defined
+   (PORTED in rust/build.rs) this C version is compiled as horizon_install_c. */
+#ifdef NY_RUST_horizon_install
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-horizon_install(void)
+NY_C_NAME(horizon_install)(void)
 {
 # if NY_MASKED_VERSION_HEX >= Py_PACK_VERSION(3, 14)
     assert(PyMutex_IsLocked(&tracer_mutex));
@@ -87,6 +102,7 @@ horizon_install(void)
 
     return PyRefTracer_SetTracer(&horizon_tracer, NULL);
 }
+#undef NY_C_NAME
 
 static void
 horizon_uninstall(void)
@@ -266,8 +282,15 @@ horizon_remove(NyHorizonObject *v)
     PyMutex_Unlock(&tracer_mutex);
 }
 
-static void
-horizon_dealloc(NyHorizonObject *v)
+/* horizon_dealloc: ported to Rust (rust/src/horizon.rs). While NY_RUST_horizon_dealloc is defined
+   (PORTED in rust/build.rs) this C version is compiled as horizon_dealloc_c. */
+#ifdef NY_RUST_horizon_dealloc
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+void
+NY_C_NAME(horizon_dealloc)(NyHorizonObject *v)
 {
     PyTypeObject *tp = Py_TYPE(v);
     Py_TRASHCAN_BEGIN(v, horizon_dealloc)
@@ -278,9 +301,17 @@ horizon_dealloc(NyHorizonObject *v)
     Py_CLEAR(tp);
     Py_TRASHCAN_END
 }
+#undef NY_C_NAME
 
+/* horizon_update_trav: ported to Rust (rust/src/horizon.rs). While NY_RUST_horizon_update_trav is defined
+   (PORTED in rust/build.rs) this C version is compiled as horizon_update_trav_c. */
+#ifdef NY_RUST_horizon_update_trav
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-horizon_update_trav(PyObject *obj, NyHorizonObject *ta) {
+NY_C_NAME(horizon_update_trav)(PyObject *obj, NyHorizonObject *ta) {
     int r;
     r = NyNodeSet_setobj(ta->hs, obj);
 #if NY_MASKED_VERSION_HEX < Py_PACK_VERSION(3, 13)
@@ -297,6 +328,7 @@ horizon_update_trav(PyObject *obj, NyHorizonObject *ta) {
         return -1;
     return 0;
 }
+#undef NY_C_NAME
 
 /* horizon_new: ported to Rust (rust/src/horizon.rs). While NY_RUST_horizon_new is defined
    (PORTED in rust/build.rs) this C version is compiled as horizon_new_c. */

@@ -172,6 +172,11 @@ const PORTED: &[&str] = &[
     "rel_traverse",
     "rel_clear",
     "nodetuple_traverse",
+    // phase 3-4: rest of horizon.c
+    "horizon_tracer",
+    "horizon_install",
+    "horizon_dealloc",
+    "horizon_update_trav",
 ];
 
 /// The target Python's include directory and sys.hexversion (PY_VERSION_HEX,
@@ -215,7 +220,7 @@ fn main() {
              |_PyObject_GetDictPtr|_PySys_GetSizeOf|PyMutex_LockFlags|_PyMutex_Unlock\
              |PyUnstable_Object_IsUniquelyReferenced|PyDict_SetDefaultRef|NY_ASSERT_IMMUTABLE_BUILTIN\
              |PyRefTracer_GetTracer|_PyMutex_Lock|gc_get_objects\
-             |_PyTraceMalloc_GetTraceback|PyImport_ImportModuleAttrString",
+             |_PyTraceMalloc_GetTraceback|PyImport_ImportModuleAttrString|PyRefTracer_SetTracer",
         )
         // One set of core CPython object types: take them from pyo3-ffi.
         .blocklist_type("_object|PyObject|PyVarObject|_typeobject|PyTypeObject|Py_ssize_t|Py_hash_t")

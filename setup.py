@@ -83,7 +83,7 @@ Continuting anyways...''', file=sys.stderr)
               "guppy.sets",
           ],
           ext_modules=[setsc, heapyc],
-          python_requires='>=3.11',
+          python_requires='>=3.14,<3.15',
           classifiers=[
               "Programming Language :: Python :: 3",
               "Programming Language :: Python :: Implementation :: CPython",

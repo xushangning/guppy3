@@ -728,7 +728,93 @@ class TestClassifiers(TestCase):
         self.assertFalse(a > b and a < b)
 
 
+class TestUncovered(TestCase):
+    # Entry points and classifier comparisons that no other test reaches.
+    # These pin down the current behaviour so that ports can be checked.
+
+    def test_rootstate_new_returns_singleton(self):
+        rs = self.heapyc.RootState
+        self.assertIs(type(rs)(), rs)
+
+    def test_rootstate_dir(self):
+        names = dir(self.heapyc.RootState)
+        self.assertIn('i0_modules', names)
+        self.assertIn('i0_sysdict', names)
+        self.assertIn('i0_builtins', names)
+        import threading
+        tprefix = 'i0_t%d_' % threading.get_ident()
+        self.assertIn(tprefix + 'dict', names)
+        self.assertIn(tprefix + 'f0', names)
+        # Every name listed by dir() must be gettable.
+        for name in names:
+            getattr(self.heapyc.RootState, name)
+
+    def test_has_deferred_refcount(self):
+        import sysconfig
+        if sysconfig.get_config_var('Py_GIL_DISABLED'):
+            self.skipTest('only meaningful on the GIL build')
+        self.assertIs(self.heapyc.has_deferred_refcount(object()), False)
+
+    def test_xmemstats(self):
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertIsNone(self.heapyc.xmemstats())
+
+    def test_update_dictowners(self):
+        class C:
+            pass
+        c = C()
+        d = c.__dict__
+        self.root.append(c)
+        ng = self.nodegraph()
+        self.hv.update_dictowners(ng)
+        self.assertIn(d, ng.get_domain())
+        self.assertEqual(list(ng[d]), [c])
+
+    def test_select_le_id(self):
+        cli = self.hv.cli_id()
+        a, b, c = 1, 2, 'a'
+        self.assertEqual(cli.select([a, b, c], cli.classify(a), '<='), [a])
+        self.assertEqual(cli.select([a, b, c], cli.classify(a), '>='), [a, b, c])
+
+    def test_select_le_none(self):
+        cli = self.hv.cli_none()
+        li = [1, 2, 'a']
+        self.assertEqual(cli.select(li, cli.classify(1), '<='), li)
+        self.assertEqual(cli.select(li, cli.classify(1), '>='), li)
+
+    def test_select_le_rcs(self):
+        x = []
+        y = [x]
+        rg = self.nodegraph()
+        rg.add_edge(x, y)
+        cli = self.hv.cli_rcs(rg, self.hv.cli_type(), {})
+        k = cli.classify(x)
+        self.assertEqual(cli.select([x, y], k, '<='), [x, y])
+        self.assertEqual(cli.select([x, y], k, '>='), [x])
+
+    def test_select_le_inrel(self):
+        x = []
+        y = [x]
+        rg = self.nodegraph()
+        rg.add_edge(x, y)
+        cli = self.hv.cli_inrel(rg, {}, {}, {})
+        k = cli.classify(x)
+        self.assertEqual(cli.select([x, y], k, '<='), [x, y])
+        self.assertEqual(cli.select([x, y], k, '>'), [])
+
+    def test_select_le_findex(self):
+        tc = self.hv.cli_type()
+        cli = self.hv.cli_findex(((tc, int, '=='), (tc, str, '==')), {})
+        k = cli.classify('a')
+        self.assertEqual(k, 1)
+        self.assertEqual(cli.select([1, 'a', 2.0], k, '<='), [1, 'a'])
+        self.assertEqual(cli.select([1, 'a', 2.0], k, '>'), [2.0])
+
+
 def test_main(debug=False):
+    support.run_unittest(TestUncovered, debug)
     support.run_unittest(TestClassifiers, debug)
     support.run_unittest(TestNodeGraph, debug)
     support.run_unittest(TestLeak, debug)

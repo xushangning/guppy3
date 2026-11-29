@@ -32,15 +32,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu, windows, macos]
-        python-version: ["3.11", "3.12", "3.13", "3.14", "3.14t", "3.15", "3.15t"]
+        # The Rust port of heapyc targets only CPython 3.14 (GIL build) on Linux.
+        os: [ubuntu]
+        python-version: ["3.14"]
         tracemalloc: [true, false]
-        codecov: [true, false]
+        codecov: [false]
         sdist: [true, false]
-
-        exclude:
-          - codecov: true
-            sdist: true
 
     steps:
     - name: Checkout
@@ -106,6 +103,8 @@ jobs:
         CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   test_arches:
+    # Disabled while heapyc is being ported to Rust (3.14 / Linux only).
+    if: false
     name: Test on docker ${{ matrix.arch }} with Python ${{ matrix.python-version }}
     needs: build_sdist
     runs-on: ubuntu-latest
@@ -140,9 +139,10 @@ jobs:
         "
 
   build_wheels_native:
+    # Disabled while heapyc is being ported to Rust (3.14 / Linux only).
+    if: false
     name: Build wheels on ${{ matrix.os }} with Python 3.${{ matrix.python-minor }}
     runs-on: ${{ matrix.os }}
-    if: github.event_name == 'push'
     strategy:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-15-intel, macos-15]
@@ -164,9 +164,10 @@ jobs:
           path: ./wheelhouse/*.whl
 
   build_wheels_linux_qemu:
+    # Disabled while heapyc is being ported to Rust (3.14 / Linux only).
+    if: false
     name: Build wheels on ubuntu ${{ matrix.arch }} with Python 3.${{ matrix.python-minor }}
     runs-on: ubuntu-latest
-    if: github.event_name == 'push'
     strategy:
       matrix:
         arch: [ppc64le, riscv64, s390x, armv7l]

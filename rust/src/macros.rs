@@ -6,7 +6,7 @@
 #[allow(unused_macros)]
 macro_rules! py_visit {
     ($op:expr, $visit:expr, $arg:expr) => {{
-        let op = $op as *mut pyo3_ffi::PyObject;
+        let op = $op as *mut pyo3::ffi::PyObject;
         if !op.is_null() {
             let r = ($visit.expect("visitproc is NULL"))(op, $arg);
             if r != 0 {

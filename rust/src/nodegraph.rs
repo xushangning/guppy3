@@ -3,8 +3,8 @@
 use std::ffi::{c_int, c_void};
 use std::ptr::{null, null_mut};
 
-use pyo3_ffi as py;
-use pyo3_ffi::{PyObject, PyTypeObject};
+use pyo3::ffi as py;
+use pyo3::ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
 #[allow(unused_imports)]
@@ -233,7 +233,7 @@ pub unsafe extern "C" fn ng_copy(ng: *mut NyNodeGraphObject, _notused: *mut PyOb
 /// tp_iter: iterator over the (sorted) edges as (src, tgt) tuples.
 pub unsafe extern "C" fn ng_iter(v: *mut NyNodeGraphObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
-        let iter = py::_PyObject_GC_New((*(*v).ms).NodeGraphIter_Type).cast::<NyNodeGraphIterObject>();
+        let iter = crate::ffi::_PyObject_GC_New((*(*v).ms).NodeGraphIter_Type).cast::<NyNodeGraphIterObject>();
         if iter.is_null() {
             return null_mut();
         }

@@ -4,8 +4,8 @@
 use std::ffi::c_int;
 use std::ptr::null_mut;
 
-use pyo3_ffi as py;
-use pyo3_ffi::PyObject;
+use pyo3::ffi as py;
+use pyo3::ffi::PyObject;
 
 use crate::ffi::*;
 #[allow(unused_imports)]
@@ -261,7 +261,7 @@ pub unsafe extern "C" fn cli_cmp_as_int(cmp: *mut PyObject) -> c_int {
 
 /// A classifier object with the given implementation and data object.
 pub unsafe extern "C" fn NyObjectClassifier_New(ms: *mut HeapycState, self_: *mut PyObject, def: *mut NyObjectClassifierDef) -> *mut PyObject {
-    let op = py::_PyObject_GC_New((*ms).ObjectClassifier_Type).cast::<NyObjectClassifierObject>();
+    let op = crate::ffi::_PyObject_GC_New((*ms).ObjectClassifier_Type).cast::<NyObjectClassifierObject>();
     if op.is_null() {
         return null_mut();
     }

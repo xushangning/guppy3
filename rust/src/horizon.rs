@@ -6,8 +6,8 @@ use std::ffi::c_int;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{fence, Ordering};
 
-use pyo3_ffi as py;
-use pyo3_ffi::{PyObject, PyTypeObject};
+use pyo3::ffi as py;
+use pyo3::ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
 #[allow(unused_imports)]

@@ -6,8 +6,8 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::mem::size_of;
 use std::ptr::{null_mut, NonNull};
 
-use pyo3_ffi as py;
-use pyo3_ffi::{PyObject, PyTypeObject};
+use pyo3::ffi as py;
+use pyo3::ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
 #[allow(unused_imports)]

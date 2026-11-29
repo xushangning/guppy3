@@ -2,8 +2,8 @@
 
 use std::mem::{offset_of, size_of};
 
-use pyo3_ffi as py;
-use pyo3_ffi::{PyObject, PyVarObject, Py_hash_t};
+use pyo3::ffi as py;
+use pyo3::ffi::{PyObject, PyVarObject, Py_hash_t};
 
 use crate::ffi::PyTupleObject;
 
@@ -20,8 +20,8 @@ impl Drop for Owned {
 macro_rules! as_visitproc {
     ($f:expr, $arg:ty) => {
         Some(std::mem::transmute::<
-            unsafe extern "C" fn(*mut pyo3_ffi::PyObject, *mut $arg) -> std::ffi::c_int,
-            unsafe extern "C" fn(*mut pyo3_ffi::PyObject, *mut std::ffi::c_void) -> std::ffi::c_int,
+            unsafe extern "C" fn(*mut pyo3::ffi::PyObject, *mut $arg) -> std::ffi::c_int,
+            unsafe extern "C" fn(*mut pyo3::ffi::PyObject, *mut std::ffi::c_void) -> std::ffi::c_int,
         >($f))
     };
 }
@@ -75,7 +75,7 @@ pub unsafe fn visitproc_of(
 /// return early on a non-zero result.
 macro_rules! visit {
     ($visit:expr, $arg:expr, $op:expr) => {{
-        let op = $op as *mut pyo3_ffi::PyObject;
+        let op = $op as *mut pyo3::ffi::PyObject;
         if !op.is_null() {
             let r = ($visit.expect("NULL visitproc"))(op, $arg);
             if r != 0 {
@@ -85,16 +85,17 @@ macro_rules! visit {
     }};
 }
 
-/// The module state of a heapyc module object (NyModule_AssertState).
-pub unsafe fn module_state(m: *mut PyObject) -> *mut crate::ffi::HeapycState {
-    let state = py::PyModule_GetState(m);
-    debug_assert!(!state.is_null(), "heapyc module without state");
-    state.cast()
+/// heapyc's state. pyo3 modules load in one interpreter only, so the state
+/// is a process-wide global; it is filled in by the module init and lives
+/// until the process exits.
+pub static mut STATE: crate::ffi::HeapycState = unsafe { std::mem::zeroed() };
+
+/// The heapyc state (was the module state reached from a type).
+pub fn state() -> *mut crate::ffi::HeapycState {
+    &raw mut STATE
 }
 
-/// The heapyc module state of one of heapyc's types (NyType_AssertModuleState).
-pub unsafe fn type_state(type_: *mut py::PyTypeObject) -> *mut crate::ffi::HeapycState {
-    let module = py::PyType_GetModuleByDef(type_, (&raw mut crate::data::heapyc_def).cast());
-    debug_assert!(!module.is_null(), "type does not belong to heapyc");
-    module_state(module)
+/// The heapyc state of one of heapyc's types (NyType_AssertModuleState).
+pub unsafe fn type_state(_type: *mut py::PyTypeObject) -> *mut crate::ffi::HeapycState {
+    state()
 }

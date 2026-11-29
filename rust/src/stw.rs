@@ -8,7 +8,7 @@
 use std::ffi::c_int;
 use std::mem::{size_of, zeroed};
 
-use pyo3_ffi::PyObject;
+use pyo3::ffi::PyObject;
 
 use crate::ffi::*;
 #[allow(unused_imports)]
@@ -116,7 +116,7 @@ impl Drop for StackNodeSet {
 // ---------------------------------------------------------------------------
 
 use crate::guard::ffi_guard;
-use pyo3_ffi as py;
+use pyo3::ffi as py;
 
 /// roundupsize (roundupsize.h): mild over-allocation for amortized growth.
 fn roundupsize(n: isize) -> isize {

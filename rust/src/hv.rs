@@ -3,8 +3,8 @@
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::{null, null_mut};
 
-use pyo3_ffi as py;
-use pyo3_ffi::{PyObject, PyTypeObject};
+use pyo3::ffi as py;
+use pyo3::ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
 use crate::xt::{XT_HE, XT_HI, XT_NO};
@@ -519,7 +519,7 @@ pub unsafe extern "C" fn hv_update_referrers(self_: *mut NyHeapViewObject, args:
         {
             return null_mut();
         }
-        let sentinel = py::_PyObject_New(&raw mut py::PyBaseObject_Type);
+        let sentinel = crate::ffi::_PyObject_New(&raw mut py::PyBaseObject_Type);
         if sentinel.is_null() {
             return null_mut();
         }

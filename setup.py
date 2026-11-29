@@ -17,12 +17,12 @@ setsc = Extension('guppy.sets.setsc', [
     'src/sets/immnodeset.c'
 ])
 
-# heapyc is being ported to Rust. The crate in rust/ builds the extension and
-# compiles the C files that are not yet ported (see C_SOURCES in rust/build.rs).
+# heapyc is written in Rust with pyo3 (rust/); the C in src/heapy is kept
+# only as a reference and is not compiled.
 heapyc = RustExtension(
     'guppy.heapy.heapyc',
     path='rust/Cargo.toml',
-    binding=Binding.NoBinding,
+    binding=Binding.PyO3,
 )
 
 

@@ -3,8 +3,8 @@
 
 use std::ffi::{c_int, c_void};
 
-use pyo3_ffi as py;
-use pyo3_ffi::PyObject;
+use pyo3::ffi as py;
+use pyo3::ffi::PyObject;
 
 use crate::ffi::*;
 use crate::guard::ffi_guard;

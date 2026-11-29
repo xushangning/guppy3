@@ -3,44 +3,20 @@
 //! horizon registry and the symbols found at init.
 #![allow(non_upper_case_globals)]
 
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_int, c_void};
 use std::mem::size_of;
 use std::ptr::null_mut;
 use std::sync::Once;
 
-use pyo3_ffi as py;
+use pyo3::ffi as py;
 
 use crate::ffi;
-use crate::tables::*;
 
 macro_rules! fnptr {
     ($f:expr) => {
         unsafe { std::mem::transmute::<*const (), _>($f as *const ()) }
     };
 }
-
-// ---- the module ----------------------------------------------------------------
-
-static mut module_slots: [py::PyModuleDef_Slot; 4] = [
-    py::PyModuleDef_Slot { slot: py::Py_mod_exec, value: crate::module::module_exec as *mut c_void },
-    py::PyModuleDef_Slot { slot: py::Py_mod_multiple_interpreters, value: py::Py_MOD_PER_INTERPRETER_GIL_SUPPORTED },
-    py::PyModuleDef_Slot { slot: py::Py_mod_gil, value: py::Py_MOD_GIL_NOT_USED },
-    py::PyModuleDef_Slot { slot: 0, value: null_mut() },
-];
-
-/// The module definition. Types find their module (and its state) by it,
-/// so the C and Rust code must share this one object.
-pub static mut heapyc_def: py::PyModuleDef = py::PyModuleDef {
-    m_base: py::PyModuleDef_HEAD_INIT,
-    m_name: c"heapyc".as_ptr(),
-    m_doc: heapyc_doc.as_ptr(),
-    m_size: size_of::<ffi::HeapycState>() as isize,
-    m_methods: (&raw mut module_methods).cast(),
-    m_slots: (&raw mut module_slots).cast(),
-    m_traverse: Some(fnptr!(crate::module::module_gc_traverse)),
-    m_clear: Some(fnptr!(crate::module::module_gc_clear)),
-    m_free: Some(fnptr!(crate::module::module_free)),
-};
 
 // ---- ExtraType returned on errors ---------------------------------------------------
 
@@ -136,27 +112,5 @@ pub unsafe extern "C" fn rootstate_init() {
         } else {
             0
         };
-    });
-}
-
-// ---- extra memory statistics ------------------------------------------------------------
-
-pub static mut dlptr_malloc_stats: Option<unsafe extern "C" fn()> = None;
-pub static mut dlptr__PyObject_DebugMallocStats: Option<unsafe extern "C" fn(*mut ffi::FILE) -> c_int> = None;
-pub static mut dlptr__Py_RefTotal: *mut isize = null_mut();
-
-extern "C" {
-    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
-}
-const RTLD_DEFAULT: *mut c_void = null_mut();
-
-/// Look up the optional statistics functions in the running process, once.
-pub unsafe extern "C" fn xmemstats_init() {
-    static ONCE: Once = Once::new();
-    ONCE.call_once(|| unsafe {
-        let sym = |name: &std::ffi::CStr| dlsym(RTLD_DEFAULT, name.as_ptr());
-        *(&raw mut dlptr_malloc_stats) = std::mem::transmute::<*mut c_void, _>(sym(c"malloc_stats"));
-        *(&raw mut dlptr__PyObject_DebugMallocStats) = std::mem::transmute::<*mut c_void, _>(sym(c"_PyObject_DebugMallocStats"));
-        *(&raw mut dlptr__Py_RefTotal) = sym(c"_Py_RefTotal").cast();
     });
 }

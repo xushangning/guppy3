@@ -5,8 +5,8 @@
 use std::ffi::c_int;
 use std::ptr::null_mut;
 
-use pyo3_ffi as py;
-use pyo3_ffi::{PyObject, PyTypeObject};
+use pyo3::ffi as py;
+use pyo3::ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
 #[allow(unused_imports)]

@@ -5,8 +5,8 @@ use std::ffi::c_int;
 use std::mem::offset_of;
 use std::ptr::null_mut;
 
-use pyo3_ffi as py;
-use pyo3_ffi::{PyObject, Py_hash_t};
+use pyo3::ffi as py;
+use pyo3::ffi::{PyObject, Py_hash_t};
 
 use crate::ffi::*;
 #[allow(unused_imports)]
@@ -25,7 +25,7 @@ const _: () = assert!(offset_of!(CliAndObject, classifiers) == TUPLELIKE_ITEMS);
 
 /// A NodeTuple of `size` NULL items (the caller fills them).
 unsafe fn nodetuple_new(ms: *mut HeapycState, size: isize) -> *mut PyObject {
-    let op = py::_PyObject_GC_NewVar((*ms).NodeTuple_Type, size).cast::<PyTupleObject>();
+    let op = crate::ffi::_PyObject_GC_NewVar((*ms).NodeTuple_Type, size).cast::<PyTupleObject>();
     if op.is_null() {
         return null_mut();
     }

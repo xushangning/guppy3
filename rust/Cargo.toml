@@ -12,7 +12,7 @@ crate-type = ["cdylib"]
 path = "src/lib.rs"
 
 [dependencies]
-pyo3-ffi = { version = "0.27", features = ["extension-module"] }
+pyo3 = { version = "0.30.1", features = ["extension-module"] }
 
 [build-dependencies]
 bindgen = "0.72"

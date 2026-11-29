@@ -4,8 +4,8 @@
 use std::mem::offset_of;
 use std::ptr::null_mut;
 
-use pyo3_ffi as py;
-use pyo3_ffi::PyObject;
+use pyo3::ffi as py;
+use pyo3::ffi::PyObject;
 
 use crate::ffi::*;
 #[allow(unused_imports)]

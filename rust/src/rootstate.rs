@@ -1,6 +1,6 @@
 //! RootState (from src/heapy/rootstate.c).
 
-use pyo3_ffi::{PyObject, PyTypeObject};
+use pyo3::ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
 #[allow(unused_imports)]
@@ -36,7 +36,7 @@ pub unsafe extern "C" fn rootstate_getattr(obj: *mut PyObject, name: *mut PyObje
 pub unsafe extern "C" fn rootstate_new(subtype: *mut PyTypeObject, _args: *mut PyObject, _kwds: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ms: *mut HeapycState = crate::util::type_state(subtype);
-        pyo3_ffi::Py_NewRef((*ms).RootState)
+        pyo3::ffi::Py_NewRef((*ms).RootState)
     })
 }
 
@@ -59,7 +59,7 @@ use std::ffi::{c_int, c_void, CStr, CString};
 use std::mem::offset_of;
 use std::ptr::null_mut;
 
-use pyo3_ffi as py;
+use pyo3::ffi as py;
 
 use crate::internals::{adjusted, gil_adj, interp_adj};
 use crate::util::py_str;

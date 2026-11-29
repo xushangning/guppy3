@@ -51,11 +51,12 @@ fn main() {
              |PyUnstable_Object_IsUniquelyReferenced|PyDict_SetDefaultRef|NY_ASSERT_IMMUTABLE_BUILTIN\
              |PyRefTracer_GetTracer|_PyMutex_Lock|gc_get_objects\
              |_PyTraceMalloc_GetTraceback|PyImport_ImportModuleAttrString|PyRefTracer_SetTracer\
-             |_PyObject_GetManagedDict|PyUnicode_EqualToUTF8|_PySet_NextEntry",
+             |_PyObject_GetManagedDict|PyUnicode_EqualToUTF8|_PySet_NextEntry\
+             |_PyObject_New|_PyObject_GC_New|_PyObject_GC_NewVar",
         )
         // One set of core CPython object types: take them from pyo3-ffi.
         .blocklist_type("_object|PyObject|PyVarObject|_typeobject|PyTypeObject|Py_ssize_t|Py_hash_t")
-        .raw_line("#[allow(unused_imports)] use pyo3_ffi::{PyObject, PyVarObject, PyTypeObject, Py_ssize_t, Py_hash_t};")
+        .raw_line("#[allow(unused_imports)] use pyo3::ffi::{PyObject, PyVarObject, PyTypeObject, Py_ssize_t, Py_hash_t};")
         .raw_line(format!("pub const PY_VERSION_HEX: ::std::os::raw::c_ulong = {hexversion:#x};"))
         .wrap_static_fns(true)
         .wrap_static_fns_path(out.join("static_wrappers"))

@@ -37,7 +37,10 @@ pub fn nodetuple_type(py: Python<'_>) -> PyResult<&Bound<'_, PyType>> {
             },
             [
                 py::PyType_Slot { slot: py::Py_tp_hash, pfunc: nodetuple_hash as *mut c_void },
-                py::PyType_Slot { slot: py::Py_tp_doc, pfunc: c"Tuple with comparison based on addresses on the elements.\n".as_ptr() as *mut c_void },
+                py::PyType_Slot {
+                    slot: py::Py_tp_doc,
+                    pfunc: c"Tuple with comparison based on addresses on the elements.\n".as_ptr() as *mut c_void,
+                },
                 py::PyType_Slot { slot: py::Py_tp_traverse, pfunc: nodetuple_traverse as *mut c_void },
                 py::PyType_Slot { slot: py::Py_tp_richcompare, pfunc: nodetuple_richcompare as *mut c_void },
                 py::PyType_Slot { slot: py::Py_tp_free, pfunc: py::PyObject_GC_Del as *mut c_void },
@@ -102,6 +105,8 @@ unsafe extern "C" fn nodetuple_hash(v: *mut PyObject) -> Py_hash_t {
 
 /// tp_richcompare: lexicographic on item addresses, then length.
 unsafe extern "C" fn nodetuple_richcompare(v: *mut PyObject, w: *mut PyObject, op: c_int) -> *mut PyObject {
+    // SAFETY: called by CPython with the GIL held, v a NodeTuple; w is
+    // only read as a tuple after the type check.
     ffi_guard(|| unsafe {
         let py = Python::assume_attached();
         let t = match nodetuple_type(py) {

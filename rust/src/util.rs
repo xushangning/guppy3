@@ -8,6 +8,7 @@ pub struct Owned(pub *mut PyObject);
 
 impl Drop for Owned {
     fn drop(&mut self) {
+        // SAFETY: an owned reference (or NULL), released with the GIL held.
         unsafe { py::Py_XDECREF(self.0) };
     }
 }
@@ -24,9 +25,7 @@ pub unsafe fn py_str(s: &str) -> *mut PyObject {
 
 /// The visitproc a C caller passed (bindgen's nullable form) as pyo3-ffi's
 /// non-nullable form, for calling a type's tp_traverse.
-pub unsafe fn visitproc_of(
-    visit: Option<unsafe extern "C" fn(*mut PyObject, *mut std::ffi::c_void) -> std::ffi::c_int>,
-) -> py::visitproc {
+pub unsafe fn visitproc_of(visit: Option<unsafe extern "C" fn(*mut PyObject, *mut std::ffi::c_void) -> std::ffi::c_int>) -> py::visitproc {
     visit.expect("NULL visitproc")
 }
 
@@ -50,7 +49,11 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 /// `dict.setdefault(key, default)` (PyDict_SetDefaultRef).
-pub fn dict_setdefault<'py>(dict: &Bound<'py, PyDict>, key: &Bound<'py, PyAny>, default: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+pub fn dict_setdefault<'py>(
+    dict: &Bound<'py, PyDict>,
+    key: &Bound<'py, PyAny>,
+    default: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
     let mut result = std::ptr::null_mut();
     // SAFETY: live objects; on success `result` is a new reference.
     let r = unsafe { crate::ffi::PyDict_SetDefaultRef(dict.as_ptr(), key.as_ptr(), default.as_ptr(), &mut result) };
@@ -70,12 +73,15 @@ pub fn memo_kind<'py>(memo: &Bound<'py, PyDict>, kind: &Bound<'py, PyAny>) -> Py
     dict_setdefault(memo, kind, kind)
 }
 
-
 /// Debug check that a memo key is one whose hash and equality run no
 /// Python code (only builtin immutable types; NY_ASSERT_IMMUTABLE_BUILTIN).
 pub fn assert_immutable_builtin(obj: &Bound<'_, PyAny>) {
     use pyo3::types::{PyBool, PyInt, PyString, PyTuple};
-    if obj.is_none() || obj.is_exact_instance_of::<PyBool>() || obj.is_exact_instance_of::<PyInt>() || obj.is_exact_instance_of::<PyString>() {
+    if obj.is_none()
+        || obj.is_exact_instance_of::<PyBool>()
+        || obj.is_exact_instance_of::<PyInt>()
+        || obj.is_exact_instance_of::<PyString>()
+    {
         return;
     }
     let t = obj.get_type().as_type_ptr();

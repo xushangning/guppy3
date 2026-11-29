@@ -79,9 +79,9 @@ where
         return Ok(false);
     }
     if r != 0 {
-        return Err(PyErr::take(py).unwrap_or_else(|| {
-            pyo3::exceptions::PySystemError::new_err("heap walk failed without setting an exception")
-        }));
+        return Err(
+            PyErr::take(py).unwrap_or_else(|| pyo3::exceptions::PySystemError::new_err("heap walk failed without setting an exception"))
+        );
     }
     Ok(true)
 }

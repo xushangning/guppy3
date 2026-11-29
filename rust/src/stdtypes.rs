@@ -11,7 +11,6 @@ use pyo3::ffi::{PyObject, PyTypeObject};
 use crate::ffi::*;
 use crate::util::py_str;
 
-
 /// Report a relation; true if the visitor says stop.
 unsafe fn report(r: *mut NyHeapRelate, kind: u32, relator: *mut PyObject) -> bool {
     ((*r).visit.expect("NULL relate visit"))(kind, relator, r) != 0
@@ -197,7 +196,10 @@ pub unsafe extern "C" fn frame_relate(r: *mut NyHeapRelate) -> c_int {
         if kind & (CO_FAST_CELL | CO_FAST_FREE) == 0 {
             continue;
         }
-        if py::Py_TYPE(val) == &raw mut PyCell_Type && (*val.cast::<PyCellObject>()).ob_ref == (*r).tgt && report(r, NYHR_CELL, py::Py_NewRef(name)) {
+        if py::Py_TYPE(val) == &raw mut PyCell_Type
+            && (*val.cast::<PyCellObject>()).ob_ref == (*r).tgt
+            && report(r, NYHR_CELL, py::Py_NewRef(name))
+        {
             return 1;
         }
     }
@@ -431,19 +433,19 @@ pub fn heapdef(
 /// How heapy traverses and relates builtin types.
 pub fn std_heapdefs() -> Vec<NyHeapDef> {
     vec![
-            heapdef(&raw mut py::PyDict_Type, None, Some(dict_traverse), Some(dict_relate)),
-            heapdef(&raw mut py::PyList_Type, None, None, Some(list_relate)),
-            heapdef(&raw mut py::PyTuple_Type, None, None, Some(tuple_relate)),
-            heapdef(&raw mut py::PySet_Type, None, None, Some(set_relate)),
-            heapdef(&raw mut py::PyFrozenSet_Type, None, None, Some(set_relate)),
-            heapdef(&raw mut py::PyFunction_Type, None, None, Some(function_relate)),
-            heapdef(&raw mut py::PyModule_Type, None, None, Some(module_relate)),
-            heapdef(&raw mut py::PyFrame_Type, None, Some(frame_traverse), Some(frame_relate)),
-            heapdef(&raw mut py::PyTraceBack_Type, None, None, Some(traceback_relate)),
-            heapdef(&raw mut PyCell_Type, None, None, Some(cell_relate)),
-            heapdef(&raw mut py::PyCFunction_Type, None, None, Some(meth_relate)),
-            heapdef(&raw mut py::PyCode_Type, None, Some(code_traverse), Some(code_relate)),
-            heapdef(&raw mut py::PyType_Type, None, Some(type_traverse), Some(type_relate)),
-            heapdef(&raw mut py::PyDictProxy_Type, None, None, Some(dictproxy_relate)),
-        ]
+        heapdef(&raw mut py::PyDict_Type, None, Some(dict_traverse), Some(dict_relate)),
+        heapdef(&raw mut py::PyList_Type, None, None, Some(list_relate)),
+        heapdef(&raw mut py::PyTuple_Type, None, None, Some(tuple_relate)),
+        heapdef(&raw mut py::PySet_Type, None, None, Some(set_relate)),
+        heapdef(&raw mut py::PyFrozenSet_Type, None, None, Some(set_relate)),
+        heapdef(&raw mut py::PyFunction_Type, None, None, Some(function_relate)),
+        heapdef(&raw mut py::PyModule_Type, None, None, Some(module_relate)),
+        heapdef(&raw mut py::PyFrame_Type, None, Some(frame_traverse), Some(frame_relate)),
+        heapdef(&raw mut py::PyTraceBack_Type, None, None, Some(traceback_relate)),
+        heapdef(&raw mut PyCell_Type, None, None, Some(cell_relate)),
+        heapdef(&raw mut py::PyCFunction_Type, None, None, Some(meth_relate)),
+        heapdef(&raw mut py::PyCode_Type, None, Some(code_traverse), Some(code_relate)),
+        heapdef(&raw mut py::PyType_Type, None, Some(type_traverse), Some(type_relate)),
+        heapdef(&raw mut py::PyDictProxy_Type, None, None, Some(dictproxy_relate)),
+    ]
 }

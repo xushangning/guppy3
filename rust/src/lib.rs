@@ -3,26 +3,18 @@
 //! The original C (src/heapy) is kept unmodified as a reference and is not
 //! compiled. The only C linked in is bindgen's wrappers for CPython's
 //! `static inline` helpers.
-// Many items still carry their C names; they go away as the code moves to pyo3.
-#![allow(non_snake_case, non_upper_case_globals)]
-
 pub mod ffi;
 mod gil;
 mod guard;
-#[macro_use]
-mod macros;
 
 #[macro_use]
 mod util;
+mod internals;
 mod iterate;
 mod sets;
-mod visit;
-mod internals;
 mod stdtypes;
+mod visit;
 
-mod heapview;
-#[macro_use]
-mod hv_cli;
 mod classifier;
 mod cli_and;
 mod cli_dictof;
@@ -30,11 +22,13 @@ mod cli_findex;
 mod cli_prod;
 mod cli_rcs;
 mod cli_user;
+mod heapview;
 mod horizon;
+mod hv_cli;
 mod module;
 mod nodegraph;
-mod relation;
 mod nodetuple;
+mod relation;
 mod rootstate;
 
 #[pyo3::pymodule(gil_used = true)]

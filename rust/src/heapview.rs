@@ -17,8 +17,8 @@ use pyo3::{PyTraverseError, PyVisit};
 
 use crate::classifier::ObjectClassifier;
 use crate::ffi::{
-    NyHeapDef, NyHeapRelate, NyHeapTraverse, NyNodeSetObject, PyGC_Head, PyUnicode_EqualToUTF8, PyUnstable_Object_IsUniquelyReferenced,
-    _PyObject_GetDictPtr, _PyObject_GetManagedDict, _PySys_GetSizeOf, NYHR_ATTRIBUTE, NYHR_HASATTR, NYHR_INTERATTR, NYHR_LIMIT,
+    _PyObject_GetDictPtr, _PyObject_GetManagedDict, _PySys_GetSizeOf, NyHeapDef, NyHeapRelate, NyHeapTraverse, NyNodeSetObject, PyGC_Head,
+    PyUnicode_EqualToUTF8, PyUnstable_Object_IsUniquelyReferenced, NYHR_ATTRIBUTE, NYHR_HASATTR, NYHR_INTERATTR, NYHR_LIMIT,
 };
 use crate::gil::GilCell;
 use crate::iterate::{for_each_item, materialize};
@@ -169,7 +169,12 @@ fn builtin_heapdefs(py: Python<'_>) -> &'static [NyHeapDef] {
         .get_or_init(|| {
             let mut v = crate::stdtypes::std_heapdefs();
             let ng = py.get_type::<NodeGraph>().as_type_ptr();
-            v.push(heapdef(ng, Some(crate::nodegraph::nodegraph_size), Some(crate::nodegraph::nodegraph_traverse), Some(crate::nodegraph::nodegraph_relate)));
+            v.push(heapdef(
+                ng,
+                Some(crate::nodegraph::nodegraph_size),
+                Some(crate::nodegraph::nodegraph_traverse),
+                Some(crate::nodegraph::nodegraph_relate),
+            ));
             v.push(heapdef(rootstate_type(py), None, Some(crate::rootstate::rootstate_traverse), Some(crate::rootstate::rootstate_relate)));
             v.push(heapdef(py.get_type::<crate::horizon::Horizon>().as_type_ptr(), None, None, None));
             BuiltinHeapDefs(v)
@@ -458,11 +463,8 @@ impl HeapView {
                     // handler may run Python code that frees obj, which the
                     // walk holds only borrowed: keep it alive meanwhile.
                     py::Py_INCREF(obj);
-                    let r = if py::PyErr_CheckSignals() == -1 {
-                        -1
-                    } else {
-                        (xt.hd().traverse.expect("heapdef without traverse"))(&mut ta)
-                    };
+                    let r =
+                        if py::PyErr_CheckSignals() == -1 { -1 } else { (xt.hd().traverse.expect("heapdef without traverse"))(&mut ta) };
                     py::Py_DECREF(obj);
                     r
                 }
@@ -472,7 +474,11 @@ impl HeapView {
 
     /// Call `f` on each object `obj` refers to, as this view sees it.
     /// Returns whether `f` let the walk finish.
-    pub fn traverse<'py>(slf: &Bound<'py, Self>, obj: &Bound<'py, PyAny>, f: impl FnMut(Borrowed<'_, 'py, PyAny>) -> Flow) -> PyResult<bool> {
+    pub fn traverse<'py>(
+        slf: &Bound<'py, Self>,
+        obj: &Bound<'py, PyAny>,
+        f: impl FnMut(Borrowed<'_, 'py, PyAny>) -> Flow,
+    ) -> PyResult<bool> {
         // SAFETY: a live object, and with_visitor's visitproc pair.
         with_visitor(slf.py(), f, |visit, arg| unsafe { Self::traverse_raw(slf, obj.as_ptr(), visit, arg) })
     }
@@ -752,6 +758,8 @@ struct RelateVisit<'py> {
 }
 
 unsafe extern "C" fn relate_visit(relatype: u32, relator: *mut PyObject, arg: *mut NyHeapRelate) -> c_int {
+    // SAFETY: called by a relate function, with the GIL held, on the hr of
+    // the RelateVisit that HeapView.relate passed it.
     crate::guard::ffi_guard(|| unsafe {
         // SAFETY: arg is the hr at the start of a RelateVisit.
         let v = &mut *arg.cast::<RelateVisit<'_>>();
@@ -893,7 +901,11 @@ impl HeapView {
 
     #[pyo3(signature = (classifiers, memo, /), text_signature = None)]
     #[doc = "HV.cli_and(classifiers, memo) -> ObjectClassifier\n\nReturn a classifier that combines the classifications of other classifiers.\n\nThe classification returned from the returned classifier is a tuple containing\nthe classifications from the classifiers in the classifiers argument.\n"]
-    fn cli_and<'py>(slf: &Bound<'py, Self>, classifiers: &Bound<'py, PyTuple>, memo: &Bound<'py, PyDict>) -> PyResult<Bound<'py, ObjectClassifier>> {
+    fn cli_and<'py>(
+        slf: &Bound<'py, Self>,
+        classifiers: &Bound<'py, PyTuple>,
+        memo: &Bound<'py, PyDict>,
+    ) -> PyResult<Bound<'py, ObjectClassifier>> {
         crate::cli_and::new(slf, classifiers, memo)
     }
 
@@ -911,7 +923,11 @@ impl HeapView {
 
     #[pyo3(signature = (alts, memo, /), text_signature = None)]
     #[doc = "HV.cli_findex(tuple, memo) -> ObjectClassifier\n"]
-    fn cli_findex<'py>(slf: &Bound<'py, Self>, alts: &Bound<'py, PyTuple>, memo: &Bound<'py, PyDict>) -> PyResult<Bound<'py, ObjectClassifier>> {
+    fn cli_findex<'py>(
+        slf: &Bound<'py, Self>,
+        alts: &Bound<'py, PyTuple>,
+        memo: &Bound<'py, PyDict>,
+    ) -> PyResult<Bound<'py, ObjectClassifier>> {
         crate::cli_findex::new(slf, alts, memo)
     }
 
@@ -975,6 +991,7 @@ impl HeapView {
     }
 
     #[pyo3(signature = (cond_cli, cond_kind, classify, memoized_kind), text_signature = None)]
+    #[allow(clippy::empty_docs)] // as the C docstring
     #[doc = "\n"]
     fn cli_user_defined<'py>(
         slf: &Bound<'py, Self>,
@@ -1011,9 +1028,9 @@ impl HeapView {
         }
     }
 
-    #[pyo3(signature = (r#type), text_signature = None)]
+    #[pyo3(name = "register__hiding_tag__type", signature = (r#type), text_signature = None)]
     #[doc = "HV.register__hiding_tag__type(type)\n\nRegister a type of objects that may be hidden from the heap view\ndefined by HV. The type must have a slot named _hiding_tag_. An object\nthat is an instance of the type, or of a subtype, is hidden when its\n_hiding_tag_ is HV._hiding_tag_."]
-    fn register__hiding_tag__type(slf: &Bound<'_, Self>, r#type: &Bound<'_, PyType>) -> PyResult<()> {
+    fn register_hiding_tag_type(slf: &Bound<'_, Self>, r#type: &Bound<'_, PyType>) -> PyResult<()> {
         let t = r#type.as_type_ptr();
         let offs = member_offset(r#type, "_hiding_tag_")
             .ok_or_else(|| PyValueError::new_err("register__hiding_tag__type: type has no '_hiding_tag_' slot"))?;
@@ -1234,7 +1251,12 @@ impl HeapView {
         // SAFETY: tp_clear runs with the GIL held.
         let py = unsafe { Python::assume_attached() };
         let table = std::mem::take(&mut *self.table.borrow_mut(py));
-        let old = [self.root.replace(py, None), self.limitframe.replace(py, None), self.hiding_tag.replace(py, None), self.weak_type_callback.replace(py, None)];
+        let old = [
+            self.root.replace(py, None),
+            self.limitframe.replace(py, None),
+            self.hiding_tag.replace(py, None),
+            self.weak_type_callback.replace(py, None),
+        ];
         drop(table);
         drop(old);
     }
@@ -1271,7 +1293,12 @@ fn member_offset(type_: &Bound<'_, PyType>, name: &str) -> Option<isize> {
 }
 
 impl HeapView {
-    fn reach<'py>(slf: &Bound<'py, Self>, start: &Bound<'py, PyAny>, avoid: &Bound<'py, PyAny>, include_avoided: bool) -> PyResult<Bound<'py, PyAny>> {
+    fn reach<'py>(
+        slf: &Bound<'py, Self>,
+        start: &Bound<'py, PyAny>,
+        avoid: &Bound<'py, PyAny>,
+        include_avoided: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
         let py = slf.py();
         let (start, avoid) = (nodeset_arg(start)?, nodeset_arg(avoid)?);
         let visited = slf.get().new_nodeset(py)?;
@@ -1300,6 +1327,7 @@ impl HeapView {
     /// in `targets`.
     fn referrers_of(slf: &Bound<'_, Self>, rg: &Bound<'_, NodeGraph>, targets: &NodeSet<'_>) -> PyResult<()> {
         let py = slf.py();
+        // SAFETY: a refcount query on a live object.
         let unique = |o: &Bound<'_, PyAny>| unsafe { PyUnstable_Object_IsUniquelyReferenced(o.as_ptr()) } != 0;
         let (markset, outset, trace_set) = (NodeSet::new(py)?, NodeSet::new(py)?, NodeSet::new(py)?);
         let root = slf.get().root.get_ref(py).map(|r| r.into_bound(py));
@@ -1339,10 +1367,11 @@ impl HeapView {
                         continue;
                     }
                     let no_recurse = trace_set.insert(&obj)? || outset.contains(&obj)?;
-                    let do_trace = no_recurse || match is_target {
-                        Some(t) => t,
-                        None => targets.contains(&obj)?,
-                    };
+                    let do_trace = no_recurse
+                        || match is_target {
+                            Some(t) => t,
+                            None => targets.contains(&obj)?,
+                        };
                     trace.push((obj.clone(), do_trace));
                     to_visit.push(Step::Leave);
                     if !no_recurse {

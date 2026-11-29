@@ -14,10 +14,7 @@ pub fn interp_adj(field_off: usize, dbg: u64) -> isize {
 
 /// NYPTR_ADJ_INTEPSTATE(_gil, gil_runtime_state): fields after `_gil`.
 pub unsafe fn gil_adj() -> isize {
-    interp_adj(
-        offset_of!(_is, _gil),
-        (*(&raw const _PyRuntime)).debug_offsets.interpreter_state.gil_runtime_state,
-    )
+    interp_adj(offset_of!(_is, _gil), _PyRuntime.debug_offsets.interpreter_state.gil_runtime_state)
 }
 
 /// NYPTR_ADJUSTED: `field` (a pointer into the interpreter state) moved by

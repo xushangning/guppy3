@@ -12,8 +12,8 @@ use pyo3::{PyTraverseError, PyVisit};
 
 use crate::classifier::{Classify, ObjectClassifier};
 use crate::ffi::{NyHeapRelate, NYHR_LIMIT};
-use crate::heapview::HeapView;
 use crate::gil::GilCell;
+use crate::heapview::HeapView;
 use crate::hv_cli::{hv_nodeset, rich_le};
 use crate::iterate::{for_each_item, materialize};
 use crate::nodegraph::NodeGraph;
@@ -22,6 +22,7 @@ use crate::sets::NodeSet;
 // How an object refers to another: a relation kind (NYHR_*) and a relator
 // (attribute name, index, key ...). The C type has an empty docstring.
 #[pyclass(module = "guppy.heapy.heapyc", name = "Relation", frozen, immutable_type)]
+#[allow(clippy::empty_docs)]
 #[doc = ""]
 pub struct Relation {
     // Mutable only for the inrel classifier's reused lookup key.
@@ -95,7 +96,10 @@ impl Relation {
 /// Relations with these relator types are memoized even while the world is
 /// stopped (their hash and equality run no Python code).
 fn should_memoize_in_stw(relator: &Bound<'_, PyAny>) -> bool {
-    relator.is_none() || relator.is_exact_instance_of::<PyBool>() || relator.is_exact_instance_of::<PyInt>() || relator.is_exact_instance_of::<PyString>()
+    relator.is_none()
+        || relator.is_exact_instance_of::<PyBool>()
+        || relator.is_exact_instance_of::<PyInt>()
+        || relator.is_exact_instance_of::<PyString>()
 }
 
 struct CliInrel {
@@ -141,6 +145,8 @@ struct InrelVisit<'a, 'py> {
 }
 
 unsafe extern "C" fn inrel_visit(kind: u32, relator: *mut PyObject, arg: *mut NyHeapRelate) -> c_int {
+    // SAFETY: called by a relate function, with the GIL held, on the hr of
+    // the InrelVisit that CliInrel::classify passed it.
     crate::guard::ffi_guard(|| unsafe {
         // SAFETY: arg is the hr field at the start of an InrelVisit.
         let v = &mut *arg.cast::<InrelVisit<'_, '_>>();

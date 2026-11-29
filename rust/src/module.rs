@@ -61,8 +61,10 @@ fn memstat_fns() -> &'static MemStatFns {
         unsafe {
             let sym = |name: &CStr| dlsym(null_mut(), name.as_ptr());
             MemStatFns {
-                malloc_stats: std::mem::transmute::<*mut c_void, _>(sym(c"malloc_stats")),
-                debug_malloc_stats: std::mem::transmute::<*mut c_void, _>(sym(c"_PyObject_DebugMallocStats")),
+                malloc_stats: std::mem::transmute::<*mut c_void, Option<unsafe extern "C" fn()>>(sym(c"malloc_stats")),
+                debug_malloc_stats: std::mem::transmute::<*mut c_void, Option<unsafe extern "C" fn(*mut FILE) -> c_int>>(sym(
+                    c"_PyObject_DebugMallocStats",
+                )),
                 ref_total: sym(c"_Py_RefTotal").cast(),
             }
         }

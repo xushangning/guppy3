@@ -1,26 +1,13 @@
-/* Input to bindgen: everything Rust needs to see from CPython and from the
-   C parts of heapyc that are not yet ported. The order mirrors the C files:
-   public API and guppy headers first, then CPython internals. */
+/* Input to bindgen: the C ABI heapyc shares with others. The guppy headers
+   (unmodified upstream) give the heap definitions exchanged with setsc and
+   other extensions, and setsc's node-set exports; the CPython internal
+   headers give the interpreter structures heapy reads. */
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 
-#include "../src/include/guppy.h"
-#include "../src/include/pythoncapi_compat.h"
-
-#include "../src/heapy/impsets.h"
 #include "../src/heapy/heapdef.h"
-#include "../src/heapy/heapy.h"
-#include "../src/heapy/classifier.h"
-#include "../src/heapy/hv.h"
-#include "../src/heapy/nodegraph.h"
-#include "../src/heapy/relation.h"
-#include "../src/heapy/rootstate.h"
 #include "../src/heapy/stdtypes.h"
-#include "../src/heapy/stdtypes_internal.h"
-#include "../src/heapy/utils.h"
-#include "../src/heapy/stoptheworld.h"
-#include "../src/heapy/worklist.h"
-#include "../src/heapy/xmemstats.h"
+#include "../src/sets/nodeset.h"
 
 #define Py_BUILD_CORE 1
 #include <internal/pycore_interp_structs.h>

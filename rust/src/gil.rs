@@ -44,12 +44,6 @@ impl<T> GilCell<T> {
     }
 }
 
-impl<T: Clone> GilCell<T> {
-    pub fn get(&self, py: Python<'_>) -> T {
-        self.borrow(py).clone()
-    }
-}
-
 impl<T> GilCell<Option<Py<T>>> {
     /// A new reference to the object held, if any.
     pub fn get_ref(&self, py: Python<'_>) -> Option<Py<T>> {
@@ -70,7 +64,10 @@ impl<T> GilCell<Option<Py<T>>> {
 /// no borrow may be held while visiting. Copying references (with an
 /// incref) is not an option either: the GC's traverse must not change
 /// reference counts.
-pub fn visit_ptrs(visit: &pyo3::PyVisit<'_>, ptrs: impl IntoIterator<Item = *mut pyo3::ffi::PyObject>) -> Result<(), pyo3::PyTraverseError> {
+pub fn visit_ptrs(
+    visit: &pyo3::PyVisit<'_>,
+    ptrs: impl IntoIterator<Item = *mut pyo3::ffi::PyObject>,
+) -> Result<(), pyo3::PyTraverseError> {
     for p in ptrs {
         if !p.is_null() {
             // SAFETY: `Py` is a transparent wrapper of a non-null object

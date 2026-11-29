@@ -10,7 +10,7 @@ use pyo3::types::{PyDict, PySequence, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
 use crate::classifier::{Classify, ObjectClassifier};
-use crate::ffi::{PyGC_Head, _PyTraceMalloc_GetTraceback, _PyType_PreHeaderSize, PY_VERSION_HEX};
+use crate::ffi::{_PyTraceMalloc_GetTraceback, _PyType_PreHeaderSize, PyGC_Head, PY_VERSION_HEX};
 use crate::heapview::HeapView;
 use crate::util::memo_kind;
 

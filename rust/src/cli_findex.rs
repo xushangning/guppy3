@@ -66,7 +66,11 @@ impl Classify for CliFindex {
 }
 
 /// `HV.cli_findex(alts, memo)` with alts a tuple of (classifier, kind, cmp).
-pub fn new<'py>(hv: &Bound<'py, HeapView>, alts: &Bound<'py, PyTuple>, memo: &Bound<'py, PyDict>) -> PyResult<Bound<'py, ObjectClassifier>> {
+pub fn new<'py>(
+    hv: &Bound<'py, HeapView>,
+    alts: &Bound<'py, PyTuple>,
+    memo: &Bound<'py, PyDict>,
+) -> PyResult<Bound<'py, ObjectClassifier>> {
     let mut checked = Vec::with_capacity(alts.len());
     for ckc in alts.iter() {
         let ckc = ckc.cast_into::<PyTuple>().map_err(|_| PyTypeError::new_err("Tuple of TUPLES expected."))?;

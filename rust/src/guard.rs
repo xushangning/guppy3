@@ -51,6 +51,7 @@ pub fn ffi_guard<R: ErrorReturn>(f: impl FnOnce() -> R) -> R {
         Err(p) => {
             let msg = CString::new(format!("panic in heapyc (Rust): {}", panic_message(&*p)))
                 .unwrap_or_else(|_| CString::new("panic in heapyc (Rust)").unwrap());
+            // SAFETY: C callers hold the GIL; msg is a valid C string.
             unsafe { pyo3::ffi::PyErr_SetString(pyo3::ffi::PyExc_SystemError, msg.as_ptr()) };
             R::error_return()
         }

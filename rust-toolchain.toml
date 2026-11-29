@@ -1,5 +1,4 @@
-# The Rust port of heapyc uses nightly for #[thread_local] statics shared
-# with the C reference code (rust/src/stw.rs).
 [toolchain]
-channel = "nightly"
+channel = "stable"
 profile = "minimal"
+components = ["clippy", "rustfmt"]

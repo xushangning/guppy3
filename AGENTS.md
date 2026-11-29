@@ -1,29 +1,37 @@
-# Developing guppy3's Rust port of heapyc
+# Developing guppy3's Rust heapyc
 
-`guppy.heapy.heapyc` is implemented in Rust (`rust/`). The original C
-(`src/heapy/`) is kept unmodified from upstream as a reference; it is not
-compiled. `guppy.sets.setsc` is still a plain C extension.
+`guppy.heapy.heapyc` is written in Rust on [pyo3](https://pyo3.rs) (`rust/`).
+The original C (`src/heapy/`) is kept unmodified from upstream as a reference
+for reading; it is not compiled. `guppy.sets.setsc` is still a plain C
+extension, which heapyc uses through its capsule.
 
-Target: CPython 3.14, GIL build, Linux. Free-threaded builds, other Python
-versions, Windows and macOS are out of scope.
+Target: CPython 3.14, GIL build, Linux. Free-threaded builds (refused by
+`build.rs`), other Python versions, Windows and macOS are out of scope.
+pyo3 modules load in one interpreter only, so importing heapyc in a
+subinterpreter raises ImportError (the C module allowed it).
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `rust/src/*.rs` | The port, one module per C area (`hv.rs`, `xt.rs`, `nodegraph.rs`, `rootstate.rs`, `stdtypes.rs`, `cli_*.rs`, ...) |
-| `rust/src/tables.rs` | Docstrings, method/member/getset/slot tables, type specs |
-| `rust/src/data.rs` | Module definition and other shared data; init routines |
-| `rust/src/ffi.rs` | bindgen output (CPython 3.14 internals + guppy headers) |
-| `rust/build.rs` | bindgen and the wrappers for CPython's `static inline` helpers |
-| `rust/wrapper.h` | Headers bindgen reads |
-| `rust/tools/gen_tables.py` | Generated the first `tables.rs` from the C |
-| `rust/tools/v314.py` | Prints a C file with its version `#if`s resolved for 3.14 (useful for reading the C) |
+| `rust/src/lib.rs`, `module.rs` | The `#[pymodule]`, module functions, module init |
+| `rust/src/heapview.rs` | HeapView: per-type rules (sizing, traversal, hiding, relating) and the heap walks |
+| `rust/src/nodegraph.rs` | NodeGraph and its iterator |
+| `rust/src/classifier.rs` | ObjectClassifier and the `Classify` trait |
+| `rust/src/hv_cli.rs`, `cli_*.rs`, `relation.rs` | The classifiers (`HV.cli_*`), Relation |
+| `rust/src/horizon.rs` | Horizon and its PyRefTracer callback |
+| `rust/src/rootstate.rs`, `internals.rs` | RootState: interpreter and thread states, via CPython internals |
+| `rust/src/stdtypes.rs` | Heap definitions (traverse/relate) of builtin types |
+| `rust/src/nodetuple.rs` | NodeTuple, a raw type from a spec (a var-sized tuple subtype cannot be a pyclass) |
+| `rust/src/sets.rs` | `NodeSet`, a safe wrapper over setsc's `NyNodeSet_Exports` |
+| `rust/src/gil.rs`, `visit.rs`, `iterate.rs`, `util.rs` | Shared helpers (below) |
+| `rust/src/ffi.rs`, `rust/wrapper.h`, `rust/build.rs` | bindgen over CPython 3.14 internals and the guppy headers whose ABI is shared |
+| `rust/tools/v314.py` | Prints a C file with its version `#if`s resolved for 3.14, for reading the upstream C |
 
 ## Setup
 
 - **Python 3.14** in a venv, for example `uv venv -p 3.14 .venv`, then `. .venv/bin/activate`.
-- **Rust nightly.** It is pinned by `rust-toolchain.toml`, and rustup installs it on first build. Nightly is used for `#[thread_local]` (see `stw.rs`).
+- **Rust stable**, pinned by `rust-toolchain.toml` (rustup installs it, with clippy and rustfmt).
 - **libclang** for bindgen, e.g. `libclang-dev` on Debian/Ubuntu. If several LLVM versions are installed, set `LIBCLANG_PATH` and `CLANG_PATH` to the same one. Otherwise bindgen can mix one version's libclang with another's builtin headers and fail to parse CPython's headers.
 
 ## Build and test
@@ -40,31 +48,29 @@ python -c 'from guppy import hpy, heapy; hpy().test(); heapy.heapyc.xmemstats()'
 
 - **Faster feedback:** run one test module, e.g. `python -c 'from guppy.heapy.test import test_heapyc as t; t.test_main()'`. `test_heapyc` exercises the extension directly; `test_Path`, `test_View`, `test_RefPat` and `test_Classifiers` cover it through the Python layer.
 - **Also run with `PYTHONTRACEMALLOC=1`**, which exercises the `cli_prod` classifier.
+- **Lints:** `cargo clippy` and `cargo fmt` in `rust/` (set `PYO3_PYTHON` to the venv's python for a bare cargo build).
 - **Debug assertions are on in every profile**, mirroring the C build's `-UNDEBUG`.
 - **CI** (`.github/workflows/workflow.yml`) runs on pull requests and pushes to `master`: Linux / 3.14, tracemalloc on and off, from a checkout and from the sdist.
 
-## Changing or adding code
+## Conventions
 
-- Upstream headers under `src/heapy` and `src/sets` are read by bindgen for the
-  structs Rust shares with them; don't edit them. Structs that were private to
-  a C file are defined in Rust.
-- Callbacks handed to CPython or setsc are `unsafe extern "C" fn`s whose body
-  is wrapped in `ffi_guard(|| unsafe { ... })` (`guard.rs`), so a panic becomes
-  a `SystemError` instead of unwinding into C.
-- Follow CPython's conventions: NULL or -1 with an exception set, new versus
-  borrowed references.
+- **pyo3 throughout.** Python-visible types are `#[pyclass(module = "guppy.heapy.heapyc", frozen, immutable_type)]` (plus `subclass` where the C type was a base type); methods are `#[pymethods]`; errors are `PyResult`/`PyErr`; references are `Bound`/`Py`. Keep docstrings and `text_signature` as the C had them (`text_signature = None` for C `METH_VARARGS` methods, `"($self, /)"` / `"($self, object, /)"` for `METH_NOARGS` / `METH_O`).
+- **Mutable fields go in a `GilCell`** (`gil.rs`), a `RefCell` keyed on the GIL token. Classes are `frozen`, so reentrant calls never fail pyo3's borrow check. Keep borrows short: don't call Python code or drop references while one is held.
+- **`__traverse__` must not hold a borrow while visiting.** A heap walk's visitor can reenter the object being traversed. Copy the pointers out and use `gil::visit_ptrs`.
+- **Walks are closures.** `visit::with_visitor` turns a closure into a C `visitproc` (errors and panics come back as Rust values). `HeapView::traverse`, `NodeSet::for_each` and `iterate::for_each_item` build on it. Return `CONTINUE` / `BREAK` / `Err`.
+- **Classifiers** implement `classifier::Classify` and are wrapped with `ObjectClassifier::new`. Kinds are memoized in the caller's dicts (`util::memo_kind`) so they compare by identity.
+- **`unsafe` stays at the C boundaries:** CPython internals (`rootstate.rs`, `stdtypes.rs`, `internals.rs`), the heap-definition hooks (`NyHeapDef`, `NyHeapTraverse`, `NyHeapRelate`, shared with setsc and other extensions), setsc's exports and NodeTuple. Each `unsafe` block gets a `// SAFETY:` comment. C-ABI callbacks wrap their body in `guard::ffi_guard` so a panic becomes a `SystemError` instead of unwinding into C.
+- **CPython internals:** `ffi` has the structs bindgen generated; interpreter-state offsets are corrected with `_PyRuntime.debug_offsets` (`internals.rs`). A `static inline` CPython helper can be added to the `allowlist_function` list in `build.rs`; bindgen's `wrap_static_fns` then generates a callable wrapper.
+- **Don't edit `src/`.** It is upstream's code: bindgen reads `heapdef.h`, `stdtypes.h` and `sets/nodeset.h` from it, and setsc is built from it.
 
-## Useful helpers
+## Known differences from the C module
 
-- **`util.rs`:**
-  - `Owned`, which drops a reference at scope end;
-  - `as_visitproc!`, which casts typed visit callbacks;
-  - `visit!`, the `Py_VISIT` equivalent;
-  - tuple-like structs (`TupleLikeHead`, `tuplelike_new`);
-  - `module_state` and `type_state`, which find the `HeapycState`;
-  - `py_str`, `py_bool`, `none`.
-- **`stw.rs`:** guards for a stop-the-world section (`StopWorld`, declared first so it drops last), work lists (`WorkList`) and stack node sets (`StackNodeSet`).
-- **`hv_cli.rs`:** `classifier_def`, `classify_fn!`, `classify`, `memoized_kind`, `memo_setdefault`, for writing classifiers.
-- **`internals.rs`:** interpreter-state offsets adjusted with `_PyRuntime.debug_offsets` (`gil_adj`, `adjusted`).
-- **CPython types:** core object types (`PyObject`, `PyTypeObject`, ...) come from `pyo3_ffi`. CPython internals and guppy structs come from bindgen (`ffi`). A `static inline` CPython helper can be added to the `allowlist_function` list in `build.rs`; bindgen's `wrap_static_fns` then generates a callable wrapper.
-- **`tables.rs`** is ordinary Rust source now. Edit it directly and don't re-run the generator, which would overwrite manual changes.
+Checked by dumping every heapyc type's attributes, flags and docstrings against an upstream C build:
+
+- Members are getset descriptors instead of member descriptors.
+- Types don't list a `__getattribute__` slot wrapper.
+- `RootStateType` and `Horizon` are GC types.
+- The NodeGraph iterator type is named `nodegraph_iterator` (pyo3 needs an identifier).
+- `Relation.__doc__` is None instead of `''`.
+- `ObjectClassifier.self` is served by `__getattr__` (pyo3 can't name a getter `self`) and is a fresh tuple of the classifier's data on each access.
+- Importing heapyc in a subinterpreter fails (pyo3).

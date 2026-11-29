@@ -4,8 +4,8 @@ use pyo3::ffi as py;
 use pyo3::prelude::*;
 use pyo3::types::{PyList, PyTuple};
 
-use crate::sets::{is_immnodeset, is_mutnodeset, is_nodeset, NodeSet};
 use crate::heapview::HeapView;
+use crate::sets::{is_immnodeset, is_mutnodeset, is_nodeset, NodeSet};
 use crate::visit::Flow;
 
 /// Call `f` for each item of `v` (node set, heap view, list or any

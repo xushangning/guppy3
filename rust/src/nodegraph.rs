@@ -45,11 +45,7 @@ pub struct NodeGraph {
 
 impl NodeGraph {
     fn with_mapping(is_mapping: bool) -> Self {
-        NodeGraph {
-            edges: GilCell::new(Edges { list: Vec::new(), sorted: false }),
-            hiding_tag: GilCell::new(None),
-            is_mapping,
-        }
+        NodeGraph { edges: GilCell::new(Edges { list: Vec::new(), sorted: false }), hiding_tag: GilCell::new(None), is_mapping }
     }
 
     /// A new empty, non-mapping NodeGraph.
@@ -374,7 +370,8 @@ impl NodeGraph {
 
     /// Replace the target(s) of `key` without changing the number of edges.
     fn __setitem__(&self, key: &Bound<'_, PyAny>, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        const CANT_RESIZE: &str = "ng_ass_sub: can not change number of edges (wants to always be fast);\nconsider using .add_edge() etc. instead.";
+        const CANT_RESIZE: &str =
+            "ng_ass_sub: can not change number of edges (wants to always be fast);\nconsider using .add_edge() etc. instead.";
         let py = key.py();
         let new: Vec<Py<PyAny>> = if self.is_mapping {
             vec![value.clone().unbind()]
@@ -485,7 +482,10 @@ unsafe fn ng_of<'a>(obj: *mut PyObject) -> &'a NodeGraph {
     }
 }
 
+// SAFETY (all three hooks): HeapView calls them with the GIL held, for
+// NodeGraph instances (obj), with valid traverse/relate structs.
 pub unsafe extern "C" fn nodegraph_size(obj: *mut PyObject) -> usize {
+    // SAFETY: see above.
     crate::guard::ffi_guard(|| unsafe {
         let py = Python::assume_attached();
         let ng = ng_of(obj);
@@ -498,6 +498,7 @@ pub unsafe extern "C" fn nodegraph_size(obj: *mut PyObject) -> usize {
 }
 
 pub unsafe extern "C" fn nodegraph_traverse(t: *mut NyHeapTraverse) -> c_int {
+    // SAFETY: see above.
     crate::guard::ffi_guard(|| unsafe {
         let t = &*t;
         let py = Python::assume_attached();
@@ -511,6 +512,7 @@ pub unsafe extern "C" fn nodegraph_traverse(t: *mut NyHeapTraverse) -> c_int {
 }
 
 pub unsafe extern "C" fn nodegraph_relate(r: *mut NyHeapRelate) -> c_int {
+    // SAFETY: see above.
     crate::guard::ffi_guard(|| unsafe {
         let py = Python::assume_attached();
         let rr = &*r;

@@ -27,9 +27,8 @@ impl Classify for CliAnd {
     }
     fn memoized_kind<'py>(&self, kind: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
         let py = kind.py();
-        let kind = kind
-            .cast::<PyTuple>()
-            .map_err(|_| PyTypeError::new_err("cli_and_memoized_kind: argument must be a (subtype of) tuple."))?;
+        let kind =
+            kind.cast::<PyTuple>().map_err(|_| PyTypeError::new_err("cli_and_memoized_kind: argument must be a (subtype of) tuple."))?;
         if kind.len() != self.clis.len() {
             return Err(PyValueError::new_err("cli_and_memoized_kind: wrong length of argument."));
         }
@@ -47,7 +46,11 @@ impl Classify for CliAnd {
 
 /// `HV.cli_and(classifiers, memo)`: kind is the tuple of the kinds given by
 /// each classifier.
-pub fn new<'py>(hv: &Bound<'py, HeapView>, classifiers: &Bound<'py, PyTuple>, memo: &Bound<'py, PyDict>) -> PyResult<Bound<'py, ObjectClassifier>> {
+pub fn new<'py>(
+    hv: &Bound<'py, HeapView>,
+    classifiers: &Bound<'py, PyTuple>,
+    memo: &Bound<'py, PyDict>,
+) -> PyResult<Bound<'py, ObjectClassifier>> {
     let clis = classifiers
         .iter()
         .map(|c| expect_classifier(&c, "cli_and: classifiers argument must contain classifier objects.").map(Bound::unbind))

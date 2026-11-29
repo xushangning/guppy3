@@ -10,9 +10,7 @@ use pyo3::ffi as py;
 use pyo3::ffi::PyObject;
 use pyo3::prelude::*;
 
-use crate::ffi::{
-    NyNodeSetObject, PyRefTracerEvent, PyRefTracerEvent_PyRefTracer_DESTROY, PyRefTracer_GetTracer, PyRefTracer_SetTracer,
-};
+use crate::ffi::{NyNodeSetObject, PyRefTracerEvent, PyRefTracerEvent_PyRefTracer_DESTROY, PyRefTracer_GetTracer, PyRefTracer_SetTracer};
 use crate::iterate::{for_each_item, materialize};
 use crate::sets::{clear_raw, NodeSet};
 use crate::visit::CONTINUE;

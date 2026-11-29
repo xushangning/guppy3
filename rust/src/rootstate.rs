@@ -21,6 +21,7 @@ impl HeadLock {
 
 impl Drop for HeadLock {
     fn drop(&mut self) {
+        // SAFETY: the mutex this guard locked.
         unsafe { _PyMutex_Unlock(self.0) };
     }
 }
@@ -50,6 +51,7 @@ struct Field {
 
 /// The interpreter-state fields heapy shows, at their run-time locations.
 unsafe fn interp_fields(is: *mut _is) -> Vec<Field> {
+    #[allow(clippy::deref_addrof)] // a reference into a static mut, without the static_mut_refs lint
     let dbg = &(*(&raw const _PyRuntime)).debug_offsets.interpreter_state;
     let imports_adj = interp_adj(offset_of!(_is, imports) + offset_of!(_import_state, modules), dbg.imports_modules);
     let sysdict_adj = interp_adj(offset_of!(_is, sysdict), dbg.sysdict);
@@ -251,7 +253,7 @@ unsafe fn getattr_unlocked(py: Python<'_>, name: &Bound<'_, PyAny>) -> PyResult<
             return Err(PyAttributeError::new_err("no such interpreter state number"));
         };
         if let Some((tno, rest)) = split_numbered(rest, 't') {
-            let Some(ts) = threads(is).into_iter().find(|&ts| (*ts).thread_id as u64 == tno) else {
+            let Some(ts) = threads(is).into_iter().find(|&ts| (*ts).thread_id == tno) else {
                 return Err(PyAttributeError::new_err("no such thread state number"));
             };
             if let Some(frameno) = rest.strip_prefix('f').and_then(|n| n.parse::<usize>().ok()) {

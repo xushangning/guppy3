@@ -61,3 +61,29 @@ impl<T> GilCell<Option<Py<T>>> {
         drop(self.replace(py, value));
     }
 }
+
+/// Visit objects for `__traverse__` from pointers copied out of
+/// [`GilCell`]s, after the borrows have ended.
+///
+/// A heap walk calls tp_traverse with its own visitproc, which may reenter
+/// the object whose traverse is running (and borrow its cells mutably), so
+/// no borrow may be held while visiting. Copying references (with an
+/// incref) is not an option either: the GC's traverse must not change
+/// reference counts.
+pub fn visit_ptrs(visit: &pyo3::PyVisit<'_>, ptrs: impl IntoIterator<Item = *mut pyo3::ffi::PyObject>) -> Result<(), pyo3::PyTraverseError> {
+    for p in ptrs {
+        if !p.is_null() {
+            // SAFETY: `Py` is a transparent wrapper of a non-null object
+            // pointer; `p` was read from a live reference held by the
+            // object being traversed, which keeps it alive for this call.
+            let o: &Py<PyAny> = unsafe { &*(&p as *const *mut pyo3::ffi::PyObject).cast::<Py<PyAny>>() };
+            visit.call(o)?;
+        }
+    }
+    Ok(())
+}
+
+/// The pointer of an optional reference (NULL for None), for [`visit_ptrs`].
+pub fn opt_ptr<T>(o: &Option<Py<T>>) -> *mut pyo3::ffi::PyObject {
+    o.as_ref().map_or(std::ptr::null_mut(), |o| o.as_ptr())
+}

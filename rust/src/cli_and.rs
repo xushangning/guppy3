@@ -14,7 +14,7 @@ use pyo3::{PyTraverseError, PyVisit};
 use crate::classifier::{expect_classifier, Classify, ObjectClassifier};
 use crate::ffi::*;
 use crate::guard::ffi_guard;
-use crate::hv_cli::raw_method;
+use crate::heapview::HeapView;
 use crate::util::{memo_kind, py_bool};
 
 /// A NodeTuple of the given items.
@@ -80,17 +80,12 @@ impl Classify for CliAnd {
 
 /// `HV.cli_and(classifiers, memo)`: kind is the tuple of the kinds given by
 /// each classifier.
-pub unsafe extern "C" fn hv_cli_and(hv: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
-    unsafe {
-        raw_method(hv, args, |hv, args| {
-            let (classifiers, memo): (Bound<'_, PyTuple>, Bound<'_, PyDict>) = args.extract()?;
-            let clis = classifiers
-                .iter()
-                .map(|c| expect_classifier(&c, "cli_and: classifiers argument must contain classifier objects.").map(Bound::unbind))
-                .collect::<PyResult<Vec<_>>>()?;
-            ObjectClassifier::new(hv.py(), CliAnd { classifiers: classifiers.unbind(), clis, memo: memo.unbind() })
-        })
-    }
+pub fn new<'py>(hv: &Bound<'py, HeapView>, classifiers: &Bound<'py, PyTuple>, memo: &Bound<'py, PyDict>) -> PyResult<Bound<'py, ObjectClassifier>> {
+    let clis = classifiers
+        .iter()
+        .map(|c| expect_classifier(&c, "cli_and: classifiers argument must contain classifier objects.").map(Bound::unbind))
+        .collect::<PyResult<Vec<_>>>()?;
+    ObjectClassifier::new(hv.py(), CliAnd { classifiers: classifiers.clone().unbind(), clis, memo: memo.clone().unbind() })
 }
 
 /// tp_hash of NodeTuple: combines the item addresses.

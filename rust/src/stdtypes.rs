@@ -13,8 +13,6 @@ use crate::ffi::*;
 use crate::data::NyStdTypes_HeapDef;
 #[allow(unused_imports)]
 use crate::data::heapy_py314_interp_qsbr_adj;
-#[allow(unused_imports)]
-use crate::xt::hv_is_dict_hidden;
 use crate::util::py_str;
 
 
@@ -61,10 +59,9 @@ pub unsafe extern "C" fn dict_relate(r: *mut NyHeapRelate) -> c_int {
 /// explicitly since 3.13 no longer traverses instance-dict values.
 pub unsafe extern "C" fn dict_traverse(ta: *mut NyHeapTraverse) -> c_int {
     let (v, visit, arg) = ((*ta).obj, (*ta).visit, (*ta).arg);
-    match hv_is_dict_hidden((*ta).hv.cast(), v) {
-        -1 => return -1,
-        0 => {}
-        _ => return 0,
+    let py = pyo3::Python::assume_attached();
+    if crate::heapview::HeapView::from_ptr(py, (*ta).hv).get().is_dict_hidden(py, v) {
+        return 0;
     }
     let (mut i, mut pv) = (0isize, null_mut());
     while py::PyDict_Next(v, &mut i, null_mut(), &mut pv) != 0 {

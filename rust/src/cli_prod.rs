@@ -5,14 +5,13 @@ use std::sync::atomic::{AtomicIsize, Ordering};
 
 use pyo3::exceptions::{PyException, PyMemoryError, PyUserWarning};
 use pyo3::ffi as py;
-use pyo3::ffi::PyObject;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PySequence, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
 use crate::classifier::{Classify, ObjectClassifier};
-use crate::ffi::{NyHeapViewObject, PyGC_Head, _PyTraceMalloc_GetTraceback, _PyType_PreHeaderSize, PY_VERSION_HEX};
-use crate::hv_cli::raw_method;
+use crate::ffi::{PyGC_Head, _PyTraceMalloc_GetTraceback, _PyType_PreHeaderSize, PY_VERSION_HEX};
+use crate::heapview::HeapView;
 use crate::util::memo_kind;
 
 /// sizeof(PyGC_Head) of the running interpreter; 0 until initialized. It
@@ -50,7 +49,7 @@ fn lazy_init(py: Python<'_>) -> PyResult<()> {
 }
 
 struct CliProd {
-    hv: Py<PyAny>,
+    hv: Py<HeapView>,
     memo: Py<PyDict>,
 }
 
@@ -125,12 +124,7 @@ impl Classify for CliProd {
 }
 
 /// `HV.cli_prod(memo)`: classifies by the allocating source line.
-pub unsafe extern "C" fn hv_cli_prod(hv: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
-    unsafe {
-        raw_method(hv, args, |hv, args| {
-            let (memo,): (Bound<'_, PyDict>,) = args.extract()?;
-            lazy_init(hv.py())?;
-            ObjectClassifier::new(hv.py(), CliProd { hv: hv.clone().unbind(), memo: memo.unbind() })
-        })
-    }
+pub fn new<'py>(hv: &Bound<'py, HeapView>, memo: &Bound<'py, PyDict>) -> PyResult<Bound<'py, ObjectClassifier>> {
+    lazy_init(hv.py())?;
+    ObjectClassifier::new(hv.py(), CliProd { hv: hv.clone().unbind(), memo: memo.clone().unbind() })
 }

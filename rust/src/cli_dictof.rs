@@ -1,21 +1,19 @@
 //! Dict-owner classifier and the owner graph (src/heapy/hv_cli_dictof.c).
 
 use pyo3::ffi as py;
-use pyo3::ffi::PyObject;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
 use crate::classifier::{Classify, ObjectClassifier};
-use crate::ffi::{NyHeapViewObject, NyNodeGraphObject, _PyObject_GetDictPtr};
-use crate::hv_cli::{hv_struct, raw_method};
+use crate::ffi::_PyObject_GetDictPtr;
+use crate::heapview::HeapView;
 use crate::nodegraph::NodeGraph;
 use crate::sets::NodeSet;
-use crate::stw::StopWorld;
 use crate::visit::{traverse, CONTINUE};
 
 struct CliDictof {
-    hv: Py<PyAny>,
+    hv: Py<HeapView>,
     owners: Py<NodeGraph>,
     ownerclassifier: Py<ObjectClassifier>,
     notdictkind: Py<PyAny>,
@@ -87,36 +85,34 @@ impl Classify for CliDictof {
 }
 
 /// `HV.cli_dictof(owners, ownerclassifier, notdictkind, notownedkind)`
-pub unsafe extern "C" fn hv_cli_dictof(hv: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
-    unsafe {
-        raw_method(hv, args, |hv, args| {
-            let (owners, ownerclassifier, notdictkind, notownedkind): (Bound<'_, NodeGraph>, Bound<'_, ObjectClassifier>, Bound<'_, PyAny>, Bound<'_, PyAny>) =
-                args.extract()?;
-            let imp = CliDictof {
-                hv: hv.clone().unbind(),
-                owners: owners.unbind(),
-                ownerclassifier: ownerclassifier.unbind(),
-                notdictkind: notdictkind.unbind(),
-                notownedkind: notownedkind.unbind(),
-            };
-            ObjectClassifier::new(hv.py(), imp)
-        })
-    }
+pub fn new<'py>(
+    hv: &Bound<'py, HeapView>,
+    owners: &Bound<'py, NodeGraph>,
+    ownerclassifier: &Bound<'py, ObjectClassifier>,
+    notdictkind: &Bound<'py, PyAny>,
+    notownedkind: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, ObjectClassifier>> {
+    let imp = CliDictof {
+        hv: hv.clone().unbind(),
+        owners: owners.clone().unbind(),
+        ownerclassifier: ownerclassifier.clone().unbind(),
+        notdictkind: notdictkind.clone().unbind(),
+        notownedkind: notownedkind.clone().unbind(),
+    };
+    ObjectClassifier::new(hv.py(), imp)
 }
 
 // ---- building the owner graph ------------------------------------------------
 
 /// hv.static_types as a list, computing it (via a heap walk) if empty.
-fn static_types_list<'py>(hv: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyList>> {
+fn static_types_list<'py>(hv: &Bound<'py, HeapView>) -> PyResult<Bound<'py, PyList>> {
     let py = hv.py();
-    // SAFETY: a live HeapView; static_types is a node set it owns.
-    let st = unsafe { Bound::from_borrowed_ptr(py, (*hv_struct(&hv.clone().unbind())).static_types) };
-    if st.len()? == 0 {
-        // SAFETY: hv_heap is the HeapView's heap() method; it fills static_types.
-        unsafe { Bound::from_owned_ptr_or_err(py, crate::hv::hv_heap(hv.as_ptr().cast(), py::Py_None()))? };
+    let st = hv.get().static_types(py);
+    if st.as_any().len()? == 0 {
+        HeapView::heap(hv)?; // fills static_types
     }
     // SAFETY: PySequence_List returns a new reference or NULL.
-    unsafe { Bound::from_owned_ptr_or_err(py, py::PySequence_List(st.as_ptr())) }?.cast_into::<PyList>().map_err(Into::into)
+    unsafe { Bound::from_owned_ptr_or_err(py, py::PySequence_List(st.as_any().as_ptr())) }?.cast_into::<PyList>().map_err(Into::into)
 }
 
 /// The dict at obj's dict pointer, if any.
@@ -135,14 +131,12 @@ fn dict_of<'py>(obj: &Bound<'py, PyAny>) -> Option<Bound<'py, PyAny>> {
 /// Fill rg with an edge from every dict to its owner: first the __dict__ of
 /// every object (static types and gc objects), then None for dicts reached
 /// otherwise.
-pub fn dictof_update(hv: &Bound<'_, PyAny>, rg: &NodeGraph) -> PyResult<()> {
+pub fn dictof_update(hv: &Bound<'_, HeapView>, rg: &NodeGraph) -> PyResult<()> {
     let py = hv.py();
     let dictsowned = NodeSet::new(py)?;
     let static_types = static_types_list(hv)?;
     let objects = py.import("gc")?.call_method0("get_objects")?.cast_into::<PyList>()?;
     let lists = [static_types, objects];
-    // SAFETY: no Python code runs below (the visits only add edges).
-    let _world = unsafe { StopWorld::new() };
     let none = py.None().into_bound(py);
     for list in &lists {
         for obj in list.iter() {
@@ -179,19 +173,4 @@ pub fn dictof_update(hv: &Bound<'_, PyAny>, rg: &NodeGraph) -> PyResult<()> {
         }
     }
     Ok(())
-}
-
-/// Raw form of [`dictof_update`] for the HeapView's update_dictowners.
-pub unsafe fn hv_cli_dictof_update(hv: *mut NyHeapViewObject, rg: *mut NyNodeGraphObject) -> std::ffi::c_int {
-    unsafe {
-        let py = Python::assume_attached();
-        let hv = Borrowed::from_ptr(py, hv.cast());
-        match dictof_update(&hv, crate::nodegraph::raw(rg)) {
-            Ok(()) => 0,
-            Err(e) => {
-                e.restore(py);
-                -1
-            }
-        }
-    }
 }

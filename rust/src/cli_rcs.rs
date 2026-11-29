@@ -3,21 +3,20 @@
 use std::ops::ControlFlow;
 
 use pyo3::exceptions::PyTypeError;
-use pyo3::ffi::PyObject;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
 use crate::classifier::{Classify, ObjectClassifier};
-use crate::ffi::NyHeapViewObject;
-use crate::hv_cli::{hv_nodeset, raw_method, rich_le};
+use crate::heapview::HeapView;
+use crate::hv_cli::{hv_nodeset, rich_le};
 use crate::iterate::{for_each_item, materialize};
 use crate::nodegraph::NodeGraph;
 use crate::sets::{is_nodeset, NodeSet};
 use crate::util::memo_kind;
 
 struct CliRcs {
-    hv: Py<PyAny>,
+    hv: Py<HeapView>,
     cli: Py<ObjectClassifier>,
     rg: Py<NodeGraph>,
     memo: Py<PyDict>,
@@ -87,11 +86,12 @@ impl Classify for CliRcs {
 }
 
 /// `HV.cli_rcs(referrers, classifier, memo)`
-pub unsafe extern "C" fn hv_cli_rcs(hv: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
-    unsafe {
-        raw_method(hv, args, |hv, args| {
-            let (rg, cli, memo): (Bound<'_, NodeGraph>, Bound<'_, ObjectClassifier>, Bound<'_, PyDict>) = args.extract()?;
-            ObjectClassifier::new(hv.py(), CliRcs { hv: hv.clone().unbind(), cli: cli.unbind(), rg: rg.unbind(), memo: memo.unbind() })
-        })
-    }
+pub fn new<'py>(
+    hv: &Bound<'py, HeapView>,
+    rg: &Bound<'py, NodeGraph>,
+    cli: &Bound<'py, ObjectClassifier>,
+    memo: &Bound<'py, PyDict>,
+) -> PyResult<Bound<'py, ObjectClassifier>> {
+    let imp = CliRcs { hv: hv.clone().unbind(), cli: cli.clone().unbind(), rg: rg.clone().unbind(), memo: memo.clone().unbind() };
+    ObjectClassifier::new(hv.py(), imp)
 }

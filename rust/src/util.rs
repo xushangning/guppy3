@@ -89,8 +89,9 @@ pub fn dict_setdefault<'py>(dict: &Bound<'py, PyDict>, key: &Bound<'py, PyAny>, 
 /// Memoize `kind` in `memo`: the value already stored for an equal key, or
 /// `kind` itself, newly stored.
 pub fn memo_kind<'py>(memo: &Bound<'py, PyDict>, kind: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-    // SAFETY: a debug check on a live object.
-    unsafe { crate::xt::NY_ASSERT_IMMUTABLE_BUILTIN(state(), kind.as_ptr()) };
+    if cfg!(debug_assertions) {
+        assert_immutable_builtin(kind);
+    }
     dict_setdefault(memo, kind, kind)
 }
 
@@ -103,4 +104,27 @@ pub fn into_raw<T>(py: Python<'_>, r: PyResult<Bound<'_, T>>) -> *mut py::PyObje
             std::ptr::null_mut()
         }
     }
+}
+
+/// Debug check that a memo key is one whose hash and equality run no
+/// Python code (only builtin immutable types; NY_ASSERT_IMMUTABLE_BUILTIN).
+pub fn assert_immutable_builtin(obj: &Bound<'_, PyAny>) {
+    use pyo3::types::{PyBool, PyInt, PyString, PyTuple};
+    if obj.is_none() || obj.is_exact_instance_of::<PyBool>() || obj.is_exact_instance_of::<PyInt>() || obj.is_exact_instance_of::<PyString>() {
+        return;
+    }
+    // SAFETY: the state's type pointers are set at module init.
+    let t = obj.get_type().as_type_ptr();
+    if t == unsafe { (*state()).NodeTuple_Type } // its hash does not depend on its items' hashes
+        || t == crate::sets::immnodeset_type()
+    {
+        return;
+    }
+    if let Ok(tuple) = obj.cast_exact::<PyTuple>() {
+        for item in tuple.iter() {
+            assert_immutable_builtin(&item);
+        }
+        return;
+    }
+    panic!("memo key of type {} may run Python code when hashed", obj.get_type().name().map(|n| n.to_string()).unwrap_or_default());
 }

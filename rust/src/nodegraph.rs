@@ -416,16 +416,18 @@ impl NodeGraph {
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
         // SAFETY: tp_traverse runs with the GIL held.
         let py = unsafe { Python::assume_attached() };
+        let mut ptrs = Vec::new();
         if let Some(e) = self.edges.try_borrow(py) {
+            ptrs.reserve(2 * e.list.len() + 1);
             for edge in &e.list {
-                visit.call(&edge.src)?;
-                visit.call(&edge.tgt)?;
+                ptrs.push(edge.src.as_ptr());
+                ptrs.push(edge.tgt.as_ptr());
             }
         }
         if let Some(tag) = self.hiding_tag.try_borrow(py) {
-            visit.call(&*tag)?;
+            ptrs.push(crate::gil::opt_ptr(&tag));
         }
-        Ok(())
+        crate::gil::visit_ptrs(&visit, ptrs)
     }
 
     fn __clear__(&self) {

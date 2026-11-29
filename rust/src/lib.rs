@@ -5,7 +5,6 @@
 //! `static inline` helpers.
 // Many items still carry their C names; they go away as the code moves to pyo3.
 #![allow(non_snake_case, non_upper_case_globals)]
-#![feature(thread_local)]
 
 pub mod ffi;
 mod gil;
@@ -18,14 +17,12 @@ mod util;
 mod iterate;
 mod sets;
 mod visit;
-mod stw;
-mod xt;
 mod internals;
 mod tables;
 mod data;
 mod stdtypes;
 
-mod hv;
+mod heapview;
 #[macro_use]
 mod hv_cli;
 mod classifier;

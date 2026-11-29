@@ -12,13 +12,13 @@ use pyo3::types::{PyBool, PyDict, PyInt, PyString, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
 use crate::classifier::{Classify, ObjectClassifier};
-use crate::ffi::{NyHeapRelate, NyHeapViewObject, NYHR_LIMIT};
+use crate::ffi::{NyHeapRelate, NYHR_LIMIT};
+use crate::heapview::HeapView;
 use crate::gil::GilCell;
-use crate::hv_cli::{hv_nodeset, hv_struct, raw_method, rich_le};
+use crate::hv_cli::{hv_nodeset, rich_le};
 use crate::iterate::{for_each_item, materialize};
 use crate::nodegraph::NodeGraph;
 use crate::sets::NodeSet;
-use crate::stw::StopWorld;
 
 // How an object refers to another: a relation kind (NYHR_*) and a relator
 // (attribute name, index, key ...). The C type has an empty docstring.
@@ -86,10 +86,8 @@ impl Relation {
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
         // SAFETY: tp_traverse runs with the GIL held.
         let py = unsafe { Python::assume_attached() };
-        match self.relator.try_borrow(py) {
-            Some(r) => visit.call(&*r),
-            None => Ok(()),
-        }
+        let ptr = self.relator.try_borrow(py).map(|r| r.as_ptr());
+        crate::gil::visit_ptrs(&visit, ptr)
     }
 }
 
@@ -102,7 +100,7 @@ fn should_memoize_in_stw(relator: &Bound<'_, PyAny>) -> bool {
 }
 
 struct CliInrel {
-    hv: Py<PyAny>,
+    hv: Py<HeapView>,
     rg: Py<NodeGraph>,
     /// A relation reused as a lookup key in memorel_stw.
     rel: Py<Relation>,
@@ -193,20 +191,10 @@ impl Classify for CliInrel {
             error: None,
         };
         {
-            // SAFETY: the relate functions only report relations; Python code
-            // runs only for hashing relators of other types (memorel).
-            let _world = unsafe { StopWorld::new() };
             for src in referrers.iter().filter(|r| !r.is_none()) {
                 v.hr.src = src.as_ptr();
-                // SAFETY: hv is a live HeapView; its ExtraType for the
-                // referrer's type relates the referrer to obj through v.hr.
-                let r = unsafe {
-                    let xt = crate::xt::hv_extra_type(hv_struct(&self.hv), py::Py_TYPE(src.as_ptr()));
-                    if xt == &raw mut crate::data::xt_error {
-                        return Err(PyErr::fetch(py));
-                    }
-                    ((*xt).xt_relate.expect("ExtraType without xt_relate"))(xt, &mut v.hr)
-                };
+                // SAFETY: v.hr relates the live referrer src to obj.
+                let r = unsafe { HeapView::relate_by_type(self.hv.bind(py), &mut v.hr) };
                 if let Some(e) = v.error.take() {
                     return Err(e);
                 }
@@ -270,20 +258,21 @@ impl Classify for CliInrel {
 
 /// `HV.cli_inrel(referrers, memokind, memorel, memorel_stw)`: classifier by
 /// incoming relations.
-pub unsafe extern "C" fn hv_cli_inrel(hv: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
-    unsafe {
-        raw_method(hv, args, |hv, args| {
-            let py = hv.py();
-            let (rg, memokind, memorel, memorel_stw): (Bound<'_, NodeGraph>, Bound<'_, PyDict>, Bound<'_, PyDict>, Bound<'_, PyDict>) = args.extract()?;
-            let imp = CliInrel {
-                hv: hv.clone().unbind(),
-                rg: rg.unbind(),
-                rel: Relation::new(py, 1, py.None())?.unbind(),
-                memokind: memokind.unbind(),
-                memorel: memorel.unbind(),
-                memorel_stw: memorel_stw.unbind(),
-            };
-            ObjectClassifier::new(py, imp)
-        })
-    }
+pub fn new_inrel<'py>(
+    hv: &Bound<'py, HeapView>,
+    rg: &Bound<'py, NodeGraph>,
+    memokind: &Bound<'py, PyDict>,
+    memorel: &Bound<'py, PyDict>,
+    memorel_stw: &Bound<'py, PyDict>,
+) -> PyResult<Bound<'py, ObjectClassifier>> {
+    let py = hv.py();
+    let imp = CliInrel {
+        hv: hv.clone().unbind(),
+        rg: rg.clone().unbind(),
+        rel: Relation::new(py, 1, py.None())?.unbind(),
+        memokind: memokind.clone().unbind(),
+        memorel: memorel.clone().unbind(),
+        memorel_stw: memorel_stw.clone().unbind(),
+    };
+    ObjectClassifier::new(py, imp)
 }

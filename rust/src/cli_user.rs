@@ -1,12 +1,10 @@
 //! User-defined classifier (src/heapy/hv_cli_user.c).
 
-use pyo3::ffi::PyObject;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use pyo3::{PyTraverseError, PyVisit};
 
 use crate::classifier::{Classify, ObjectClassifier};
-use crate::ffi::NyHeapViewObject;
 
 struct CliUser {
     cond_cli: Py<ObjectClassifier>,
@@ -50,28 +48,18 @@ impl Classify for CliUser {
 }
 
 /// `HV.cli_user_defined(cond_cli, cond_kind, classify, memoized_kind)`
-pub unsafe extern "C" fn hv_cli_user_defined(hv: *mut NyHeapViewObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
-    crate::guard::ffi_guard(|| unsafe {
-        let _ = hv;
-        let py = Python::assume_attached();
-        let mut a: [*mut PyObject; 4] = [std::ptr::null_mut(); 4];
-        let kwlist = [c"cond_cli".as_ptr(), c"cond_kind".as_ptr(), c"classify".as_ptr(), c"memoized_kind".as_ptr(), std::ptr::null()];
-        if pyo3::ffi::PyArg_ParseTupleAndKeywords(
-            args,
-            kwds,
-            c"O!OOO:user_defined".as_ptr(),
-            kwlist.as_ptr(),
-            py.get_type::<ObjectClassifier>().as_type_ptr(),
-            &mut a[0] as *mut _,
-            &mut a[1] as *mut _,
-            &mut a[2] as *mut _,
-            &mut a[3] as *mut _,
-        ) == 0
-        {
-            return std::ptr::null_mut();
-        }
-        let [cond_cli, cond_kind, classify, memoized_kind] = a.map(|p| Borrowed::from_ptr(py, p).to_owned().unbind());
-        let imp = CliUser { cond_cli: cond_cli.cast_bound::<ObjectClassifier>(py).expect("checked by O!").clone().unbind(), cond_kind, classify, memoized_kind };
-        crate::util::into_raw(py, ObjectClassifier::new(py, imp))
-    })
+pub fn new<'py>(
+    py: Python<'py>,
+    cond_cli: &Bound<'py, ObjectClassifier>,
+    cond_kind: &Bound<'py, PyAny>,
+    classify: &Bound<'py, PyAny>,
+    memoized_kind: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, ObjectClassifier>> {
+    let imp = CliUser {
+        cond_cli: cond_cli.clone().unbind(),
+        cond_kind: cond_kind.clone().unbind(),
+        classify: classify.clone().unbind(),
+        memoized_kind: memoized_kind.clone().unbind(),
+    };
+    ObjectClassifier::new(py, imp)
 }

@@ -16,6 +16,7 @@ use crate::guard::ffi_guard;
 pub fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(has_deferred_refcount, m)?)?;
     m.add_function(wrap_pyfunction!(xmemstats, m)?)?;
+    m.add_class::<crate::heapview::HeapView>()?;
     m.add_class::<crate::nodegraph::NodeGraph>()?;
     m.add_class::<crate::classifier::ObjectClassifier>()?;
     m.add_class::<crate::relation::Relation>()?;
@@ -27,6 +28,7 @@ pub fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
         s.NodeGraph_Type = py.get_type::<crate::nodegraph::NodeGraph>().into_ptr().cast();
         s.NodeGraphIter_Type = py.get_type::<crate::nodegraph::NodeGraphIter>().into_ptr().cast();
         s.ObjectClassifier_Type = py.get_type::<crate::classifier::ObjectClassifier>().into_ptr().cast();
+        s.HeapView_Type = py.get_type::<crate::heapview::HeapView>().into_ptr().cast();
         s.Horizon_Type = py.get_type::<crate::horizon::Horizon>().into_ptr().cast();
         s.Relation_Type = py.get_type::<crate::relation::Relation>().into_ptr().cast();
     }
@@ -134,8 +136,7 @@ pub unsafe fn module_exec(m: *mut PyObject) -> c_int {
         }
         crate::data::rootstate_init();
         let s = &mut *ms;
-        let types: [(*mut PyType_Spec, *mut PyObject, bool, *mut *mut PyTypeObject); 3] = [
-            ((&raw mut crate::tables::NyHeapView_Spec).cast(), null_mut(), true, &raw mut s.HeapView_Type),
+        let types: [(*mut PyType_Spec, *mut PyObject, bool, *mut *mut PyTypeObject); 2] = [
             ((&raw mut crate::tables::NyNodeTuple_Spec).cast(), (&raw mut py::PyTuple_Type).cast(), false, &raw mut s.NodeTuple_Type),
             ((&raw mut crate::tables::NyRootState_Spec).cast(), null_mut(), true, &raw mut s.RootState_Type),
         ];

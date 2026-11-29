@@ -202,3 +202,8 @@ pub fn is_mutnodeset(obj: &Bound<'_, PyAny>) -> bool {
 pub fn is_immnodeset(obj: &Bound<'_, PyAny>) -> bool {
     type_check(obj, ex().immnodeset_type)
 }
+
+/// The exact ImmNodeSet type.
+pub fn immnodeset_type() -> *mut pyo3::ffi::PyTypeObject {
+    ex().immnodeset_type
+}

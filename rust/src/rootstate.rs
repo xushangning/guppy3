@@ -174,7 +174,8 @@ unsafe fn report(r: *mut NyHeapRelate, name: String) -> bool {
 
 /// How the root state refers to r.tgt (with the HEAD lock held).
 pub unsafe extern "C" fn rootstate_relate_unlocked(r: *mut NyHeapRelate) -> c_int {
-    let hv = (*r).hv.cast::<NyHeapViewObject>();
+    let py = pyo3::Python::assume_attached();
+    let hv = crate::heapview::HeapView::from_ptr(py, (*r).hv);
     let tgt = (*r).tgt;
     let bts = py::PyThreadState_Get().cast::<_ts>();
     let is_frame = py::PyFrame_Check(tgt) != 0;
@@ -186,7 +187,7 @@ pub unsafe extern "C" fn rootstate_relate_unlocked(r: *mut NyHeapRelate) -> c_in
     }
     for ts in threads(is) {
         let tid = (*ts).thread_id;
-        let limit = (*hv).limitframe;
+        let limit = hv.get().limitframe_ptr(py);
         if (ts == bts && tgt == limit) || (limit.is_null() && is_frame) {
             let fr = frames(ts);
             if let Some(pos) = fr.iter().position(|f| f.0 == tgt) {
@@ -214,13 +215,14 @@ pub unsafe extern "C" fn rootstate_relate(r: *mut NyHeapRelate) -> c_int {
 /// frame (or the view's limitframe for the calling thread).
 pub unsafe extern "C" fn rootstate_traverse_unlocked(ta: *mut NyHeapTraverse) -> c_int {
     let (visit, arg) = ((*ta).visit, (*ta).arg);
-    let hv = (*ta).hv.cast::<NyHeapViewObject>();
+    let py = pyo3::Python::assume_attached();
+    let hv = crate::heapview::HeapView::from_ptr(py, (*ta).hv);
     let bts = py::PyThreadState_Get();
     let mut is = py::PyInterpreterState_Head();
     while !is.is_null() {
         let this = is;
         is = py::PyInterpreterState_Next(is);
-        if ((*hv).is_hiding_calling_interpreter != 0 && this.cast() == (*bts.cast::<_ts>()).interp)
+        if (hv.get().is_hiding_calling_interpreter(py) && this.cast() == (*bts.cast::<_ts>()).interp)
             || this != py::PyInterpreterState_Get()
         {
             continue;
@@ -231,7 +233,7 @@ pub unsafe extern "C" fn rootstate_traverse_unlocked(ta: *mut NyHeapTraverse) ->
             }
         }
         for ts in threads(this.cast()) {
-            let limit = (*hv).limitframe;
+            let limit = hv.get().limitframe_ptr(py);
             if ts.cast() == bts && !limit.is_null() {
                 visit!(visit, arg, limit);
             } else if limit.is_null() {

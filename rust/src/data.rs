@@ -18,25 +18,6 @@ macro_rules! fnptr {
     };
 }
 
-// ---- ExtraType returned on errors ---------------------------------------------------
-
-/// The ExtraType hv_extra_type returns on failure: every operation fails.
-pub static mut xt_error: ffi::ExtraType = ffi::ExtraType {
-    xt_type: null_mut(),
-    xt_size: Some(fnptr!(crate::xt::xt_error_size)),
-    xt_traverse: Some(fnptr!(crate::xt::xt_error_traverse)),
-    xt_relate: Some(fnptr!(crate::xt::xt_error_relate)),
-    xt_next: null_mut(),
-    xt_base: null_mut(),
-    xt_he_xt: null_mut(),
-    xt_he_traverse: None,
-    xt_hv: null_mut(),
-    xt_weak_type: null_mut(),
-    xt_hd: null_mut(),
-    xt_he_offs: 0,
-    xt_trav_code: 0,
-};
-
 // ---- heap definitions of builtin types -------------------------------------------
 
 const fn heapdef(traverse: Option<unsafe extern "C" fn(*mut ffi::NyHeapTraverse) -> c_int>, relate: unsafe extern "C" fn(*mut ffi::NyHeapRelate) -> c_int) -> ffi::NyHeapDef {

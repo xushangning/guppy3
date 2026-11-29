@@ -202,6 +202,30 @@ void cli_dealloc(NyObjectClassifierObject *op);
 int cli_traverse(NyObjectClassifierObject *op, visitproc visit, void *arg);
 int cli_clear(NyObjectClassifierObject *op);
 
+/* rust/src/stdtypes.rs: heap definitions of builtin types (the table,
+   NyStdTypes_HeapDef, is still in stdtypes.c) */
+int dict_relate(NyHeapRelate *r);
+int dict_traverse(NyHeapTraverse *ta);
+int dictproxy_relate(NyHeapRelate *r);
+int list_relate(NyHeapRelate *r);
+int tuple_relate(NyHeapRelate *r);
+int set_relate(NyHeapRelate *r);
+int function_relate(NyHeapRelate *r);
+int module_relate(NyHeapRelate *r);
+int frame_relate(NyHeapRelate *r);
+int frame_traverse(NyHeapTraverse *ta);
+int traceback_relate(NyHeapRelate *r);
+int cell_relate(NyHeapRelate *r);
+int meth_relate(NyHeapRelate *r);
+int code_traverse(NyHeapTraverse *ta);
+int code_relate(NyHeapRelate *r);
+int type_traverse(NyHeapTraverse *ta);
+int type_relate(NyHeapRelate *r);
+
+/* rootstate.c: correction for a 3.14.x change in the interpreter state
+   layout (QSBR), set at module init */
+extern ptrdiff_t heapy_py314_interp_qsbr_adj;
+
 /* rust/src/rootstate.rs */
 PyObject *rootstate_getattr(PyObject *obj, PyObject *name);
 PyObject *rootstate_new(PyTypeObject *subtype, PyObject *args, PyObject *kwds);

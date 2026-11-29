@@ -10,6 +10,7 @@
 #include "stdtypes.h"
 #include "stdtypes_internal.h"
 #include "stoptheworld.h"
+#include "port.h"
 
 #if NY_MASKED_VERSION_HEX >= Py_PACK_VERSION(3, 12)
 # define Py_BUILD_CORE
@@ -61,8 +62,15 @@
 
 extern ptrdiff_t heapy_py314_interp_qsbr_adj;
 
+/* dict_relate_kv: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_dict_relate_kv is defined
+   (PORTED in rust/build.rs) this C version is compiled as dict_relate_kv_c. */
+#ifdef NY_RUST_dict_relate_kv
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-dict_relate_kv(NyHeapRelate *r, PyObject *dict, int k, int v)
+NY_C_NAME(dict_relate_kv)(NyHeapRelate *r, PyObject *dict, int k, int v)
 {
     PyObject *pk, *pv;
     Py_ssize_t i = 0;
@@ -82,15 +90,31 @@ dict_relate_kv(NyHeapRelate *r, PyObject *dict, int k, int v)
     }
     return 0;
 }
+#undef NY_C_NAME
 
-static int
-dict_relate(NyHeapRelate *r)
+/* dict_relate: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_dict_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as dict_relate_c. */
+#ifdef NY_RUST_dict_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(dict_relate)(NyHeapRelate *r)
 {
     return dict_relate_kv(r, r->src, NYHR_INDEXKEY, NYHR_INDEXVAL);
 }
+#undef NY_C_NAME
 
-static int
-dict_traverse(NyHeapTraverse *ta)
+/* dict_traverse: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_dict_traverse is defined
+   (PORTED in rust/build.rs) this C version is compiled as dict_traverse_c. */
+#ifdef NY_RUST_dict_traverse
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(dict_traverse)(NyHeapTraverse *ta)
 {
     PyObject *v = (void *)ta->obj;
     int r;
@@ -117,10 +141,18 @@ dict_traverse(NyHeapTraverse *ta)
 
     return Py_TYPE(v)->tp_traverse(ta->obj, ta->visit, ta->arg);
 }
+#undef NY_C_NAME
 
 
-static int
-dictproxy_relate(NyHeapRelate *r)
+/* dictproxy_relate: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_dictproxy_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as dictproxy_relate_c. */
+#ifdef NY_RUST_dictproxy_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(dictproxy_relate)(NyHeapRelate *r)
 {
     mappingproxyobject *v = (void *)r->src;
     if (v->mapping == r->tgt) {
@@ -129,10 +161,18 @@ dictproxy_relate(NyHeapRelate *r)
     }
     return dict_relate_kv(r, v->mapping, NYHR_INDEXKEY, NYHR_INDEXVAL);
 }
+#undef NY_C_NAME
 
 
-static int
-list_relate(NyHeapRelate *r)
+/* list_relate: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_list_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as list_relate_c. */
+#ifdef NY_RUST_list_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(list_relate)(NyHeapRelate *r)
 {
     Py_ssize_t len = PyList_Size(r->src);
     Py_ssize_t i;
@@ -150,9 +190,17 @@ list_relate(NyHeapRelate *r)
     }
     return 0;
 }
+#undef NY_C_NAME
 
-static int
-tuple_relate(NyHeapRelate *r)
+/* tuple_relate: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_tuple_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as tuple_relate_c. */
+#ifdef NY_RUST_tuple_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(tuple_relate)(NyHeapRelate *r)
 {
     Py_ssize_t len = PyTuple_Size(r->src);
     Py_ssize_t i;
@@ -170,9 +218,17 @@ tuple_relate(NyHeapRelate *r)
     }
     return 0;
 }
+#undef NY_C_NAME
 
-static int
-set_relate(NyHeapRelate *r)
+/* set_relate: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_set_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as set_relate_c. */
+#ifdef NY_RUST_set_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(set_relate)(NyHeapRelate *r)
 {
     PyObject *key;
     Py_ssize_t pos = 0;
@@ -188,9 +244,17 @@ set_relate(NyHeapRelate *r)
     }
     return 0;
 }
+#undef NY_C_NAME
 
-static int
-function_relate(NyHeapRelate *r)
+/* function_relate: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_function_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as function_relate_c. */
+#ifdef NY_RUST_function_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(function_relate)(NyHeapRelate *r)
 {
     PyFunctionObject *v = (void *)r->src;
     RENAMEATTR(func_code, __code__);
@@ -206,9 +270,17 @@ function_relate(NyHeapRelate *r)
     RENAMEATTR(func_qualname, __qualname__);
     return dict_relate_kv(r, v->func_dict, NYHR_HASATTR, NYHR_ATTRIBUTE);
 }
+#undef NY_C_NAME
 
-static int
-module_relate(NyHeapRelate *r)
+/* module_relate: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_module_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as module_relate_c. */
+#ifdef NY_RUST_module_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(module_relate)(NyHeapRelate *r)
 {
     PyObject *v = (void *)r->src;
     PyObject *dct = PyModule_GetDict(v);
@@ -217,9 +289,17 @@ module_relate(NyHeapRelate *r)
         return 1;
     return dict_relate_kv(r, dct, NYHR_HASATTR, NYHR_ATTRIBUTE);
 }
+#undef NY_C_NAME
 
-static int
-frame_relate(NyHeapRelate *r)
+/* frame_relate: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_frame_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as frame_relate_c. */
+#ifdef NY_RUST_frame_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(frame_relate)(NyHeapRelate *r)
 {
     NY_ASSERT_WORLD_STOPPED();
 
@@ -326,9 +406,17 @@ frame_relate(NyHeapRelate *r)
 #endif
     return 0;
 }
+#undef NY_C_NAME
 
-static int
-frame_traverse(NyHeapTraverse *ta) {
+/* frame_traverse: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_frame_traverse is defined
+   (PORTED in rust/build.rs) this C version is compiled as frame_traverse_c. */
+#ifdef NY_RUST_frame_traverse
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(frame_traverse)(NyHeapTraverse *ta) {
     NY_ASSERT_WORLD_STOPPED();
 
     PyFrameObject *v = (void *)ta->obj;
@@ -409,19 +497,35 @@ frame_traverse(NyHeapTraverse *ta) {
 
     return 0;
 }
+#undef NY_C_NAME
 
 
-static int
-traceback_relate(NyHeapRelate *r)
+/* traceback_relate: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_traceback_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as traceback_relate_c. */
+#ifdef NY_RUST_traceback_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(traceback_relate)(NyHeapRelate *r)
 {
     PyTracebackObject *v = (void *)r->src;
     ATTR(tb_next)
     ATTR(tb_frame)
     return 0;
 }
+#undef NY_C_NAME
 
-static int
-cell_relate(NyHeapRelate *r)
+/* cell_relate: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_cell_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as cell_relate_c. */
+#ifdef NY_RUST_cell_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(cell_relate)(NyHeapRelate *r)
 {
     PyCellObject *v = (void *)r->src;
     if (v->ob_ref == r->tgt &&
@@ -429,18 +533,34 @@ cell_relate(NyHeapRelate *r)
         return 1;
     return 0;
 }
+#undef NY_C_NAME
 
-static int
-meth_relate(NyHeapRelate *r)
+/* meth_relate: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_meth_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as meth_relate_c. */
+#ifdef NY_RUST_meth_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(meth_relate)(NyHeapRelate *r)
 {
     PyCFunctionObject *v = (void *)r->src;
     RENAMEATTR(m_self, __self__);
     RENAMEATTR(m_module, __module__);
     return 0;
 }
+#undef NY_C_NAME
 
-static int
-code_traverse(NyHeapTraverse *ta) {
+/* code_traverse: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_code_traverse is defined
+   (PORTED in rust/build.rs) this C version is compiled as code_traverse_c. */
+#ifdef NY_RUST_code_traverse
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(code_traverse)(NyHeapTraverse *ta) {
     PyCodeObject *co = (void *)ta->obj;
     visitproc visit = ta->visit;
     void *arg = ta->arg;
@@ -466,9 +586,17 @@ code_traverse(NyHeapTraverse *ta) {
     Py_VISIT(co->co_weakreflist);
     return 0;
 }
+#undef NY_C_NAME
 
-static int
-code_relate(NyHeapRelate *r)
+/* code_relate: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_code_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as code_relate_c. */
+#ifdef NY_RUST_code_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(code_relate)(NyHeapRelate *r)
 {
     PyCodeObject *v = (void *)r->src;
 #if NY_MASKED_VERSION_HEX >= Py_PACK_VERSION(3, 12)
@@ -493,6 +621,7 @@ code_relate(NyHeapRelate *r)
     ATTR(co_weakreflist);
     return 0;
 }
+#undef NY_C_NAME
 
 #if NY_MASKED_VERSION_HEX >= Py_PACK_VERSION(3, 12)
 # if NY_MASKED_VERSION_HEX >= Py_PACK_VERSION(3, 13)
@@ -546,8 +675,15 @@ static ny_static_type_state *NyStaticType_GetState(PyTypeObject *self)
    * I added visit of tp_subclasses and slots
  */
 
-static int
-type_traverse(NyHeapTraverse *ta)
+/* type_traverse: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_type_traverse is defined
+   (PORTED in rust/build.rs) this C version is compiled as type_traverse_c. */
+#ifdef NY_RUST_type_traverse
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(type_traverse)(NyHeapTraverse *ta)
 {
     PyTypeObject *type=(void *)ta->obj;
     visitproc visit = ta->visit;
@@ -584,10 +720,18 @@ type_traverse(NyHeapTraverse *ta)
     Py_VISIT(((PyHeapTypeObject *)type)->ht_module);
     return 0;
 }
+#undef NY_C_NAME
 
 
-static int
-type_relate(NyHeapRelate *r)
+/* type_relate: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_type_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as type_relate_c. */
+#ifdef NY_RUST_type_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(type_relate)(NyHeapRelate *r)
 {
     PyTypeObject *type = (void *)r->src;
     PyHeapTypeObject *et;
@@ -629,6 +773,7 @@ type_relate(NyHeapRelate *r)
     return 0;
 #undef v
 }
+#undef NY_C_NAME
 
 NyHeapDef NyStdTypes_HeapDef[] = {
     {

@@ -16,6 +16,8 @@ mod iterate;
 mod sets;
 mod stw;
 mod xt;
+mod internals;
+mod stdtypes;
 
 mod hv;
 #[macro_use]

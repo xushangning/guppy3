@@ -208,6 +208,25 @@ const PORTED: &[&str] = &[
     "hv_get_member_offset",
     // phase 3
     "hv_set_null_metatype_error",
+    // phase 4: per-type relate/traverse (stdtypes.c)
+    "dict_relate_kv",
+    "dict_relate",
+    "dict_traverse",
+    "dictproxy_relate",
+    "list_relate",
+    "tuple_relate",
+    "set_relate",
+    "function_relate",
+    "module_relate",
+    "frame_relate",
+    "frame_traverse",
+    "traceback_relate",
+    "cell_relate",
+    "meth_relate",
+    "code_traverse",
+    "code_relate",
+    "type_traverse",
+    "type_relate",
 ];
 
 /// The target Python's include directory and sys.hexversion (PY_VERSION_HEX,
@@ -244,15 +263,15 @@ fn main() {
         .allowlist_file(".*/(heapy|sets)/[a-z_]+\\.h")
         .allowlist_file(".*/include/guppy\\.h")
         // CPython internals heapy reads
-        .allowlist_type("_PyLockFlags|_is|_ts|_PyInterpreterFrame|PyCodeObject|PyFrameObject|_PyRuntimeState|PyGC_Head")
-        .allowlist_var("_PyRuntime|stderr")
+        .allowlist_type("PyFunctionObject|PyTracebackObject|PyCellObject|PyCFunctionObject|PyHeapTypeObject|managed_static_type_state|_PyLockFlags|_is|_ts|_PyInterpreterFrame|PyCodeObject|PyFrameObject|_PyRuntimeState|PyGC_Head")
+        .allowlist_var("_PyRuntime|stderr|PyCell_Type|CO_FAST_.*|_Py_TPFLAGS_STATIC_BUILTIN|_Py_MAX_MANAGED_STATIC_.*")
         .allowlist_function(
             "PyStackRef_AsPyObjectBorrow|_PyLocals_GetKind|_PyGC_FINALIZED|_PyType_PreHeaderSize\
              |_PyObject_GetDictPtr|_PySys_GetSizeOf|PyMutex_LockFlags|_PyMutex_Unlock\
              |PyUnstable_Object_IsUniquelyReferenced|PyDict_SetDefaultRef|NY_ASSERT_IMMUTABLE_BUILTIN\
              |PyRefTracer_GetTracer|_PyMutex_Lock|gc_get_objects\
              |_PyTraceMalloc_GetTraceback|PyImport_ImportModuleAttrString|PyRefTracer_SetTracer\
-             |_PyObject_GetManagedDict|PyUnicode_EqualToUTF8",
+             |_PyObject_GetManagedDict|PyUnicode_EqualToUTF8|_PySet_NextEntry",
         )
         // One set of core CPython object types: take them from pyo3-ffi.
         .blocklist_type("_object|PyObject|PyVarObject|_typeobject|PyTypeObject|Py_ssize_t|Py_hash_t")

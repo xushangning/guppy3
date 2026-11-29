@@ -227,6 +227,15 @@ const PORTED: &[&str] = &[
     "code_relate",
     "type_traverse",
     "type_relate",
+    // phase 4: rootstate.c
+    "rootstate_repr",
+    "rootstate_dealloc",
+    "rootstate_relate_unlocked",
+    "rootstate_relate",
+    "rootstate_traverse_unlocked",
+    "rootstate_traverse",
+    "rootstate_getattr_unlocked",
+    "rootstate_dir_unlocked",
 ];
 
 /// The target Python's include directory and sys.hexversion (PY_VERSION_HEX,
@@ -263,7 +272,7 @@ fn main() {
         .allowlist_file(".*/(heapy|sets)/[a-z_]+\\.h")
         .allowlist_file(".*/include/guppy\\.h")
         // CPython internals heapy reads
-        .allowlist_type("PyFunctionObject|PyTracebackObject|PyCellObject|PyCFunctionObject|PyHeapTypeObject|managed_static_type_state|_PyLockFlags|_is|_ts|_PyInterpreterFrame|PyCodeObject|PyFrameObject|_PyRuntimeState|PyGC_Head")
+        .allowlist_type("PyFunctionObject|PyTracebackObject|PyCellObject|PyCFunctionObject|PyHeapTypeObject|managed_static_type_state|_import_state|_PyLockFlags|_is|_ts|_PyInterpreterFrame|PyCodeObject|PyFrameObject|_PyRuntimeState|PyGC_Head")
         .allowlist_var("_PyRuntime|stderr|PyCell_Type|CO_FAST_.*|_Py_TPFLAGS_STATIC_BUILTIN|_Py_MAX_MANAGED_STATIC_.*")
         .allowlist_function(
             "PyStackRef_AsPyObjectBorrow|_PyLocals_GetKind|_PyGC_FINALIZED|_PyType_PreHeaderSize\

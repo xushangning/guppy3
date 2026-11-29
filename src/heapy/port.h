@@ -230,6 +230,10 @@ extern ptrdiff_t heapy_py314_interp_qsbr_adj;
 PyObject *rootstate_getattr(PyObject *obj, PyObject *name);
 PyObject *rootstate_new(PyTypeObject *subtype, PyObject *args, PyObject *kwds);
 PyObject *rootstate_dir(PyObject *self, PyObject *args);
+PyObject *rootstate_repr(PyObject *op);
+void rootstate_dealloc(void *arg);
+int rootstate_relate_unlocked(NyHeapRelate *r);
+int rootstate_traverse_unlocked(NyHeapTraverse *ta);
 
 /* rust/src/module.rs: heapyc module functions */
 PyObject *hp_has_deferred_refcount(PyObject *self, PyObject *op);

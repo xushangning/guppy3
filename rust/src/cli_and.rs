@@ -1,148 +1,96 @@
-//! The AND classifier and NodeTuple, its kind type (from src/heapy/hv_cli_and.c).
-//! NodeTuple's type object (spec, slots, traverse) is still defined in C.
+//! The AND classifier and NodeTuple, its kind type (src/heapy/hv_cli_and.c).
+//! NodeTuple's type object is still a raw type spec (tables.rs).
 
 use std::ffi::c_int;
-use std::mem::offset_of;
 use std::ptr::null_mut;
 
+use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::ffi as py;
 use pyo3::ffi::{PyObject, Py_hash_t};
+use pyo3::prelude::*;
+use pyo3::types::{PyDict, PyTuple};
+use pyo3::{PyTraverseError, PyVisit};
 
+use crate::classifier::{expect_classifier, Classify, ObjectClassifier};
 use crate::ffi::*;
-#[allow(unused_imports)]
-use crate::classifier::NyObjectClassifier_New;
 use crate::guard::ffi_guard;
-use crate::hv_cli::{classifier_def, classify, memo_setdefault, memoized_kind};
-use crate::util::{py_bool, tuplelike_new, TupleLikeHead, TUPLELIKE_ITEMS};
+use crate::hv_cli::raw_method;
+use crate::util::{memo_kind, py_bool};
 
-#[repr(C)]
-struct CliAndObject {
-    head: TupleLikeHead,
-    classifiers: *mut PyObject,
-    memo: *mut PyObject,
-}
-const _: () = assert!(offset_of!(CliAndObject, classifiers) == TUPLELIKE_ITEMS);
-
-/// A NodeTuple of `size` NULL items (the caller fills them).
-unsafe fn nodetuple_new(ms: *mut HeapycState, size: isize) -> *mut PyObject {
-    let op = crate::ffi::_PyObject_GC_NewVar((*ms).NodeTuple_Type, size).cast::<PyTupleObject>();
-    if op.is_null() {
-        return null_mut();
+/// A NodeTuple of the given items.
+pub fn nodetuple_new<'py>(py: Python<'py>, items: Vec<Bound<'py, PyAny>>) -> PyResult<Bound<'py, PyAny>> {
+    let n = items.len();
+    // SAFETY: a new GC tuple of the NodeTuple type, filled with new
+    // references before it is tracked.
+    unsafe {
+        let op = crate::ffi::_PyObject_GC_NewVar((*crate::util::state()).NodeTuple_Type, n as isize).cast::<PyTupleObject>();
+        if op.is_null() {
+            return Err(PyErr::fetch(py));
+        }
+        let slots = (*op).ob_item.as_mut_ptr();
+        for (i, item) in items.into_iter().enumerate() {
+            *slots.add(i) = item.into_ptr();
+        }
+        py::PyObject_GC_Track(op.cast());
+        Ok(Bound::from_owned_ptr(py, op.cast()))
     }
-    (*op).ob_item.as_mut_ptr().write_bytes(0, size as usize);
-    py::PyObject_GC_Track(op.cast());
-    op.cast()
 }
 
 unsafe fn items<'a>(t: *mut PyObject) -> &'a [*mut PyObject] {
-    let t = t.cast::<PyTupleObject>();
-    std::slice::from_raw_parts((*t).ob_item.as_ptr(), py::Py_SIZE(t.cast()) as usize)
+    unsafe {
+        let t = t.cast::<PyTupleObject>();
+        std::slice::from_raw_parts((*t).ob_item.as_ptr(), py::Py_SIZE(t.cast()) as usize)
+    }
 }
 
-unsafe extern "C" fn hv_cli_and_memoized_kind(
-    ms: *mut HeapycState,
-    self_: *mut CliAndObject,
-    kind: *mut PyObject,
-) -> *mut PyObject {
-    if py::PyTuple_Check(kind) == 0 {
-        py::PyErr_SetString(
-            py::PyExc_TypeError,
-            c"cli_and_memoized_kind: argument must be a (subtype of) tuple.".as_ptr(),
-        );
-        return null_mut();
+struct CliAnd {
+    classifiers: Py<PyTuple>,
+    clis: Vec<Py<ObjectClassifier>>,
+    memo: Py<PyDict>,
+}
+
+impl Classify for CliAnd {
+    fn classify<'py>(&self, obj: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        let py = obj.py();
+        let kinds = self.clis.iter().map(|c| c.get().classify(obj)).collect::<PyResult<Vec<_>>>()?;
+        memo_kind(self.memo.bind(py), &nodetuple_new(py, kinds)?)
     }
-    let size = py::PyTuple_GET_SIZE(kind);
-    if size != py::PyTuple_GET_SIZE((*self_).classifiers) {
-        py::PyErr_SetString(py::PyExc_ValueError, c"cli_and_memoized_kind: wrong length of argument.".as_ptr());
-        return null_mut();
+    fn has_memoized_kind(&self) -> bool {
+        true
     }
-    let nt = nodetuple_new(ms, size);
-    if nt.is_null() {
-        return null_mut();
-    }
-    for i in 0..size {
-        let cli = py::PyTuple_GET_ITEM((*self_).classifiers, i).cast::<NyObjectClassifierObject>();
-        let superkind = memoized_kind(ms, cli, py::PyTuple_GET_ITEM(kind, i));
-        if superkind.is_null() {
-            py::Py_DECREF(nt);
-            return null_mut();
+    fn memoized_kind<'py>(&self, kind: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        let py = kind.py();
+        let kind = kind
+            .cast::<PyTuple>()
+            .map_err(|_| PyTypeError::new_err("cli_and_memoized_kind: argument must be a (subtype of) tuple."))?;
+        if kind.len() != self.clis.len() {
+            return Err(PyValueError::new_err("cli_and_memoized_kind: wrong length of argument."));
         }
-        py::PyTuple_SET_ITEM(nt, i, superkind);
+        let kinds = self.clis.iter().zip(kind.iter()).map(|(c, k)| c.get().memoized_kind(&k)).collect::<PyResult<Vec<_>>>()?;
+        memo_kind(self.memo.bind(py), &nodetuple_new(py, kinds)?)
     }
-    let result = memo_setdefault(ms, (*self_).memo, nt);
-    py::Py_DECREF(nt);
-    result
+    fn data<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        Ok(PyTuple::new(py, [self.classifiers.bind(py).as_any(), self.memo.bind(py).as_any()])?.into_any())
+    }
+    fn traverse(&self, visit: &PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.classifiers)?;
+        visit.call(&self.memo)
+    }
 }
-
-unsafe extern "C" fn hv_cli_and_classify(
-    ms: *mut HeapycState,
-    self_: *mut CliAndObject,
-    obj: *mut PyObject,
-) -> *mut PyObject {
-    let classifiers = (*self_).classifiers;
-    let n = py::PyTuple_GET_SIZE(classifiers);
-    let kind = nodetuple_new(ms, n);
-    if kind.is_null() {
-        return null_mut();
-    }
-    for i in 0..n {
-        let cli = py::PyTuple_GET_ITEM(classifiers, i).cast::<NyObjectClassifierObject>();
-        let superkind = classify(ms, cli, obj);
-        if superkind.is_null() {
-            py::Py_DECREF(kind);
-            return null_mut();
-        }
-        py::PyTuple_SET_ITEM(kind, i, superkind);
-    }
-    let result = memo_setdefault(ms, (*self_).memo, kind);
-    py::Py_DECREF(kind);
-    result
-}
-
-static mut HV_CLI_AND_DEF: NyObjectClassifierDef = classifier_def(
-    c"cli_and",
-    c"classifier based on a combination  of other subclassifiers",
-    classify_fn!(hv_cli_and_classify, CliAndObject),
-    Some(classify_fn!(hv_cli_and_memoized_kind, CliAndObject)),
-    None,
-);
 
 /// `HV.cli_and(classifiers, memo)`: kind is the tuple of the kinds given by
 /// each classifier.
 pub unsafe extern "C" fn hv_cli_and(hv: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let mut classifiers: *mut PyObject = null_mut();
-        let mut memo: *mut PyObject = null_mut();
-        if py::PyArg_ParseTuple(
-            args,
-            c"O!O!:cli_and".as_ptr(),
-            &raw mut py::PyTuple_Type,
-            &mut classifiers as *mut _,
-            &raw mut py::PyDict_Type,
-            &mut memo as *mut _,
-        ) == 0
-        {
-            return null_mut();
-        }
-        for &c in items(classifiers) {
-            if py::PyObject_TypeCheck(c, (*(*hv).ms).ObjectClassifier_Type) == 0 {
-                py::PyErr_SetString(
-                    py::PyExc_TypeError,
-                    c"cli_and: classifiers argument must contain classifier objects.".as_ptr(),
-                );
-                return null_mut();
-            }
-        }
-        let s = tuplelike_new::<CliAndObject>();
-        if s.is_null() {
-            return null_mut();
-        }
-        (*s).classifiers = py::Py_NewRef(classifiers);
-        (*s).memo = py::Py_NewRef(memo);
-        let r = NyObjectClassifier_New((*hv).ms, s.cast(), &raw mut HV_CLI_AND_DEF);
-        py::Py_DECREF(s.cast());
-        r
-    })
+    unsafe {
+        raw_method(hv, args, |hv, args| {
+            let (classifiers, memo): (Bound<'_, PyTuple>, Bound<'_, PyDict>) = args.extract()?;
+            let clis = classifiers
+                .iter()
+                .map(|c| expect_classifier(&c, "cli_and: classifiers argument must contain classifier objects.").map(Bound::unbind))
+                .collect::<PyResult<Vec<_>>>()?;
+            ObjectClassifier::new(hv.py(), CliAnd { classifiers: classifiers.unbind(), clis, memo: memo.unbind() })
+        })
+    }
 }
 
 /// tp_hash of NodeTuple: combines the item addresses.

@@ -61,11 +61,6 @@ pub(crate) const hv_limitframe_doc: &CStr = c"HV.limitframe : frame | None\n\nTh
 pub(crate) const hv_update_dictowners_doc: &CStr = c"HV.update_dictowners(owners:NodeGraph)\n\nUpdate owners with ownership edges.\n\nThe dict owners graph will be updated with an edge from each dict\nobject in the heap, to either its owner or to None.";
 pub(crate) const hv_update_referrers_doc: &CStr = c"HV.update_referrers(X:NodeGraph, Y:NodeSet)\n\nUpdate referrer graph X for Y.\n\nThe visible heap defined by HV will be traversed from the root of HV\nso that the edges of every path from the root to nodes in Y will be\nrepresented, inverted, in X.";
 pub(crate) const hv_update_referrers_completely_doc: &CStr = c"HV.update_referrers_completely(X:nodegraph)\n\nUpdate referrer graph X 'completely'.\n\n[Experimental algorithm that updates X with the referrers to all\nobjects in the heap (of visible nodes as defined in HV). It is not\nnormally used.]";
-pub(crate) const cli_doc: &CStr = c"This is the type of objects created by the hv_cli_* factory methods of\nHeapView objects. See HeapView.__doc__ and the factory methods for the\ndifferent kinds of classifiers that are supported.\n";
-pub(crate) const cli_classify_doc: &CStr = c"C.classify(object) -> object\n\nReturn the kind of an object.\n\nThe object is classified by C, to get its kind which is then returned.";
-pub(crate) const cli_partition_doc: &CStr = c"C.partition(X:iterable) -> dict\n\nReturn a partition of a set of objects.\n\nEach object in X is classified by C to get its kind. The partition\nreturned is a mapping from each different kind to a list containing\nthe objects of that kind.";
-pub(crate) const cli_select_doc: &CStr = c"C.select(X:iterable, kind:object, cmp:string) -> list\n\nSelect objects of a particular kind.\n\nEach object in X is classified by C to get its kind and this is\ncompared with the kind argument to determine if the object will\nbe returned in the return list. The cmp argumt tells how the\nkind of the object OK is compared to the kind argument AK \nand can be one of < <= == != > >= .\n\nThe comparison '<=' used depends on the classifier. Not all\nclassifier may have such a comparison available. The common\ncases where it is available are:\n\nFor the type classifier:\n\n    A <= B means A is a subtype of B.\n\nFor the size classifier:\n\n    A <= B means that the size A is less or equal than B.\n\nFor the referenced-by classifier:\n\n    A <= B means that A is a subset of B.\n";
-pub(crate) const rel_doc: &CStr = c"";
 pub(crate) const hv_cli_inrel_doc: &CStr = c"HV.cli_inrel(referrers, memo) -> ObjectClassifier\n\nReturn a classifier that classifes by \"incoming relations\".\n\nThe classification of an object is the set of incoming relations.\n\n    referrers   A NodeGraph object used to\n                map each object to its referrers.\n\n    memo        A dict object used to\n                memoize the classification sets.\n";
 pub(crate) const nodetuple_doc: &CStr = c"Tuple with comparison based on addresses on the elements.\n";
 pub(crate) const hv_cli_and_doc: &CStr = c"HV.cli_and(classifiers, memo) -> ObjectClassifier\n\nReturn a classifier that combines the classifications of other classifiers.\n\nThe classification returned from the returned classifier is a tuple containing\nthe classifications from the classifiers in the classifiers argument.\n";
@@ -141,58 +136,6 @@ pub(crate) static mut hv_slots: [py::PyType_Slot; 12] = [
     slot(0, null_mut()),
 ];
 
-pub(crate) static mut cli_methods: [py::PyMethodDef; 5] = [
-    method(c"classify", fnptr!(crate::classifier::cli_classify), (ffi::METH_O as c_int), cli_classify_doc.as_ptr()),
-    method(c"partition", fnptr!(crate::classifier::cli_partition), (ffi::METH_VARARGS as c_int), cli_partition_doc.as_ptr()),
-    method(c"epartition", fnptr!(crate::classifier::cli_epartition), (ffi::METH_O as c_int), cli_partition_doc.as_ptr()),
-    method(c"select", fnptr!(crate::classifier::cli_select), (ffi::METH_VARARGS as c_int), cli_select_doc.as_ptr()),
-    method_end(),
-];
-
-pub(crate) static mut cli_members: [py::PyMemberDef; 2] = [
-    member(c"self", (ffi::_Py_T_OBJECT as c_int), offset_of!(ffi::NyObjectClassifierObject, self_) as isize, (ffi::Py_READONLY as c_int), null()),
-    member_end(),
-];
-
-pub(crate) static mut cli_slots: [py::PyType_Slot; 10] = [
-    slot(ffi::Py_tp_dealloc as c_int, crate::classifier::cli_dealloc as *mut c_void),
-    slot(ffi::Py_tp_getattro as c_int, py::PyObject_GenericGetAttr as *mut c_void),
-    slot(ffi::Py_tp_doc as c_int, cli_doc.as_ptr() as *mut c_void),
-    slot(ffi::Py_tp_traverse as c_int, crate::classifier::cli_traverse as *mut c_void),
-    slot(ffi::Py_tp_clear as c_int, crate::classifier::cli_clear as *mut c_void),
-    slot(ffi::Py_tp_methods as c_int, (&raw mut cli_methods) as *mut c_void),
-    slot(ffi::Py_tp_members as c_int, (&raw mut cli_members) as *mut c_void),
-    slot(ffi::Py_tp_alloc as c_int, py::PyType_GenericAlloc as *mut c_void),
-    slot(ffi::Py_tp_free as c_int, py::PyObject_GC_Del as *mut c_void),
-    slot(0, null_mut()),
-];
-
-pub(crate) static mut rel_methods: [py::PyMethodDef; 1] = [
-    method_end(),
-];
-
-pub(crate) static mut rel_members: [py::PyMemberDef; 3] = [
-    member(c"kind", (ffi::Py_T_INT as c_int), offset_of!(ffi::NyRelationObject, kind) as isize, (ffi::Py_READONLY as c_int), null()),
-    member(c"relator", (ffi::_Py_T_OBJECT as c_int), offset_of!(ffi::NyRelationObject, relator) as isize, (ffi::Py_READONLY as c_int), null()),
-    member_end(),
-];
-
-pub(crate) static mut rel_slots: [py::PyType_Slot; 13] = [
-    slot(ffi::Py_tp_dealloc as c_int, crate::relation::rel_dealloc as *mut c_void),
-    slot(ffi::Py_tp_hash as c_int, crate::relation::rel_hash as *mut c_void),
-    slot(ffi::Py_tp_getattro as c_int, py::PyObject_GenericGetAttr as *mut c_void),
-    slot(ffi::Py_tp_doc as c_int, rel_doc.as_ptr() as *mut c_void),
-    slot(ffi::Py_tp_traverse as c_int, crate::relation::rel_traverse as *mut c_void),
-    slot(ffi::Py_tp_clear as c_int, crate::relation::rel_clear as *mut c_void),
-    slot(ffi::Py_tp_richcompare as c_int, crate::relation::rel_richcompare as *mut c_void),
-    slot(ffi::Py_tp_methods as c_int, (&raw mut rel_methods) as *mut c_void),
-    slot(ffi::Py_tp_members as c_int, (&raw mut rel_members) as *mut c_void),
-    slot(ffi::Py_tp_alloc as c_int, py::PyType_GenericAlloc as *mut c_void),
-    slot(ffi::Py_tp_new as c_int, crate::relation::rel_new as *mut c_void),
-    slot(ffi::Py_tp_free as c_int, py::PyObject_GC_Del as *mut c_void),
-    slot(0, null_mut()),
-];
-
 pub(crate) static mut nodetuple_slots: [py::PyType_Slot; 7] = [
     slot(ffi::Py_tp_hash as c_int, crate::cli_and::nodetuple_hash as *mut c_void),
     slot(ffi::Py_tp_getattro as c_int, py::PyObject_GenericGetAttr as *mut c_void),
@@ -237,10 +180,6 @@ pub(crate) static mut rootstate_slots: [py::PyType_Slot; 9] = [
 ];
 
 pub(crate) static mut NyHeapView_Spec: py::PyType_Spec = spec(c"guppy.heapy.heapyc.HeapView", size_of::<ffi::NyHeapViewObject>(), 0, (ffi::Py_TPFLAGS_DEFAULT as c_uint) | (ffi::Py_TPFLAGS_IMMUTABLETYPE as c_uint) | (ffi::Py_TPFLAGS_HAVE_GC as c_uint) | (ffi::Py_TPFLAGS_BASETYPE as c_uint), (&raw mut hv_slots).cast());
-
-pub(crate) static mut NyObjectClassifier_Spec: py::PyType_Spec = spec(c"guppy.heapy.heapyc.ObjectClassifier", size_of::<ffi::NyObjectClassifierObject>(), 0, (ffi::Py_TPFLAGS_DEFAULT as c_uint) | (ffi::Py_TPFLAGS_IMMUTABLETYPE as c_uint) | (ffi::Py_TPFLAGS_HAVE_GC as c_uint) | (ffi::Py_TPFLAGS_DISALLOW_INSTANTIATION as c_uint), (&raw mut cli_slots).cast());
-
-pub(crate) static mut NyRelation_Spec: py::PyType_Spec = spec(c"guppy.heapy.heapyc.Relation", size_of::<ffi::NyRelationObject>(), 0, (ffi::Py_TPFLAGS_DEFAULT as c_uint) | (ffi::Py_TPFLAGS_IMMUTABLETYPE as c_uint) | (ffi::Py_TPFLAGS_HAVE_GC as c_uint), (&raw mut rel_slots).cast());
 
 pub(crate) static mut NyNodeTuple_Spec: py::PyType_Spec = spec(c"guppy.heapy.heapyc.NodeTuple", offset_of!(ffi::PyTupleObject, ob_item), size_of::<*mut py::PyObject>(), (ffi::Py_TPFLAGS_DEFAULT as c_uint) | (ffi::Py_TPFLAGS_IMMUTABLETYPE as c_uint) | (ffi::Py_TPFLAGS_HAVE_GC as c_uint) | (ffi::Py_TPFLAGS_DISALLOW_INSTANTIATION as c_uint) | (ffi::Py_TPFLAGS_BASETYPE as c_uint), (&raw mut nodetuple_slots).cast());
 

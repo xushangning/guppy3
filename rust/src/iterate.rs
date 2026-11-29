@@ -107,19 +107,6 @@ pub unsafe extern "C" fn iterable_materialize(ms: *mut HeapycState, v: *mut PyOb
     })
 }
 
-/// Like iterable_materialize, but keeps the order of sequences (as a tuple).
-pub unsafe extern "C" fn iterable_materialize_ordered(ms: *mut HeapycState, v: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        if py::PyTuple_Check(v) != 0 {
-            py::Py_NewRef(v)
-        } else if py::PyObject_TypeCheck(v, (*(*ms).nodeset_exports).nodeset_type) != 0 {
-            iterable_materialize(ms, v)
-        } else {
-            py::PySequence_Tuple(v)
-        }
-    })
-}
-
 /// `gc.get_objects()`
 pub unsafe extern "C" fn gc_get_objects(ms: *mut HeapycState) -> *mut PyObject {
     ffi_guard(|| unsafe {

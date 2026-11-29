@@ -1,244 +1,220 @@
-//! Simple classifiers (from src/heapy/hv_cli.c, hv_cli_id.c,
-//! hv_cli_indisize.c) and the helpers every classifier port uses.
+//! Simple classifiers (src/heapy/hv_cli.c, hv_cli_id.c, hv_cli_indisize.c)
+//! and what every `HV.cli_*` constructor shares.
 
-use std::ffi::{c_char, c_int, CStr};
-use std::mem::{offset_of, size_of};
-use std::ptr::null_mut;
+use pyo3::prelude::*;
+use pyo3::types::{PyDict, PyTuple, PyType};
+use pyo3::{PyTraverseError, PyVisit};
 
-use pyo3::ffi as py;
-use pyo3::ffi::PyObject;
+use crate::classifier::{Classify, ObjectClassifier};
+use crate::ffi::NyHeapViewObject;
+use crate::sets::NodeSet;
+use crate::util::memo_kind;
 
-use crate::ffi::*;
-#[allow(unused_imports)]
-use crate::sets::NyImmNodeSet_NewSingleton;
-#[allow(unused_imports)]
-use crate::xt::NY_ASSERT_IMMUTABLE_BUILTIN;
-#[allow(unused_imports)]
-use crate::classifier::NyObjectClassifier_New;
-#[allow(unused_imports)]
-use crate::xt::hv_std_size;
-use crate::guard::ffi_guard;
-use crate::util::{new_ref, none, tuplelike_new, TupleLikeHead, TUPLELIKE_ITEMS};
+// ---- access to the (not yet converted) HeapView -------------------------------
 
-/// `classify` / `memoized_kind` slot of NyObjectClassifierDef.
-pub type Classify = unsafe extern "C" fn(*mut HeapycState, *mut PyObject, *mut PyObject) -> *mut PyObject;
-/// `cmp_le` slot of NyObjectClassifierDef.
-pub type CmpLe = unsafe extern "C" fn(*mut PyObject, *mut PyObject, *mut PyObject) -> c_int;
-/// Signature shared by the `HV.cli_*` constructors.
+/// The C struct of a HeapView.
+pub fn hv_struct(hv: &Py<PyAny>) -> *mut NyHeapViewObject {
+    hv.as_ptr().cast()
+}
 
-/// Cast a classify/memoized_kind function whose `self` is a concrete
-/// classifier-data type to the generic slot type.
-macro_rules! classify_fn {
-    ($f:expr, $self_ty:ty) => {
-        unsafe {
-            std::mem::transmute::<
-                unsafe extern "C" fn(*mut HeapycState, *mut $self_ty, *mut PyObject) -> *mut PyObject,
-                crate::hv_cli::Classify,
-            >($f)
+/// The HeapView's hiding tag, if set.
+pub fn hv_hiding_tag<'py>(py: Python<'py>, hv: &Py<PyAny>) -> Option<Bound<'py, PyAny>> {
+    // SAFETY: a live HeapView; the tag is a borrowed reference or NULL.
+    let tag = unsafe { (*hv_struct(hv))._hiding_tag_ };
+    // SAFETY: as above.
+    unsafe { Borrowed::from_ptr_or_opt(py, tag) }.map(|t| t.to_owned())
+}
+
+/// A new mutable node set hidden from the HeapView (hv_mutnodeset_new).
+pub fn hv_nodeset<'py>(py: Python<'py>, hv: &Py<PyAny>) -> PyResult<NodeSet<'py>> {
+    NodeSet::new_hiding(py, hv_hiding_tag(py, hv).as_ref())
+}
+
+/// The individual size of `obj` as the HeapView sees it.
+pub fn hv_size(hv: &Py<PyAny>, obj: &Bound<'_, PyAny>) -> PyResult<usize> {
+    // SAFETY: a live HeapView and object.
+    let size = unsafe { crate::xt::hv_std_size(hv_struct(hv), obj.as_ptr()) };
+    if size == usize::MAX {
+        Err(PyErr::fetch(obj.py()))
+    } else {
+        Ok(size)
+    }
+}
+
+/// Body of a raw `HV.cli_*` method: run `f` on the HeapView and the
+/// argument tuple, under the panic guard.
+///
+/// # Safety
+/// `hv` must be a live HeapView and `args` a tuple (METH_VARARGS).
+pub unsafe fn raw_method(
+    hv: *mut NyHeapViewObject,
+    args: *mut pyo3::ffi::PyObject,
+    f: impl for<'py> FnOnce(&Bound<'py, PyAny>, &Bound<'py, PyTuple>) -> PyResult<Bound<'py, ObjectClassifier>>,
+) -> *mut pyo3::ffi::PyObject {
+    crate::guard::ffi_guard(|| unsafe {
+        let py = Python::assume_attached();
+        let hv = Borrowed::from_ptr(py, hv.cast()).to_owned();
+        let args = if args.is_null() { PyTuple::empty(py) } else { Borrowed::from_ptr(py, args).cast_unchecked::<PyTuple>().to_owned() };
+        crate::util::into_raw(py, f(&hv, &args))
+    })
+}
+
+/// `a <= b` by Python comparison, the order of most classifiers' kinds.
+pub fn rich_le(a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>) -> PyResult<bool> {
+    a.le(b)
+}
+
+/// A classifier whose only data is the HeapView.
+macro_rules! hv_only_traverse {
+    () => {
+        fn data<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+            Ok(self.hv.bind(py).clone())
+        }
+        fn traverse(&self, visit: &PyVisit<'_>) -> Result<(), PyTraverseError> {
+            visit.call(&self.hv)
         }
     };
 }
 
-/// A classifier definition (NyObjectClassifierDef) as a constant.
-pub const fn classifier_def(
-    name: &'static CStr,
-    doc: &'static CStr,
-    classify: Classify,
-    memoized_kind: Option<Classify>,
-    cmp_le: Option<CmpLe>,
-) -> NyObjectClassifierDef {
-    NyObjectClassifierDef {
-        flags: 0,
-        size: size_of::<NyObjectClassifierDef>() as c_int,
-        name: name.as_ptr() as *mut c_char,
-        doc: doc.as_ptr() as *mut c_char,
-        classify: Some(classify),
-        memoized_kind,
-        cmp_le,
+// ---- cli_none -----------------------------------------------------------------
+
+struct CliNone {
+    hv: Py<PyAny>,
+}
+
+impl Classify for CliNone {
+    fn classify<'py>(&self, obj: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        Ok(obj.py().None().into_bound(obj.py()))
     }
-}
-
-/// Call a classifier's `classify`.
-pub unsafe fn classify(ms: *mut HeapycState, cli: *mut NyObjectClassifierObject, obj: *mut PyObject) -> *mut PyObject {
-    let f = (*(*cli).def).classify.expect("classifier without classify");
-    f(ms, (*cli).self_, obj)
-}
-
-/// Apply a classifier's `memoized_kind` if it has one; always returns a new
-/// reference (or NULL on error).
-pub unsafe fn memoized_kind(ms: *mut HeapycState, cli: *mut NyObjectClassifierObject, kind: *mut PyObject) -> *mut PyObject {
-    match (*(*cli).def).memoized_kind {
-        Some(f) => f(ms, (*cli).self_, kind),
-        None => py::Py_NewRef(kind),
+    fn has_le(&self) -> bool {
+        true
     }
-}
-
-/// Memoize `kind` in the `memo` dict: return the value already stored for an
-/// equal key, else store `kind` itself. New reference.
-pub unsafe fn memo_setdefault(ms: *mut HeapycState, memo: *mut PyObject, kind: *mut PyObject) -> *mut PyObject {
-    NY_ASSERT_IMMUTABLE_BUILTIN(ms, kind);
-    let mut result: *mut PyObject = null_mut();
-    if PyDict_SetDefaultRef(memo, kind, kind, &mut result) == -1 {
-        return null_mut();
+    fn le(&self, _a: &Bound<'_, PyAny>, _b: &Bound<'_, PyAny>) -> PyResult<bool> {
+        Ok(true)
     }
-    result
+    hv_only_traverse!();
 }
-
-// ---- cli_none -----------------------------------------------------------
-
-unsafe extern "C" fn hv_cli_none_classify(_ms: *mut HeapycState, _self: *mut PyObject, _arg: *mut PyObject) -> *mut PyObject {
-    none()
-}
-
-unsafe extern "C" fn hv_cli_none_le(_self: *mut PyObject, _a: *mut PyObject, _b: *mut PyObject) -> c_int {
-    1
-}
-
-static mut HV_CLI_NONE_DEF: NyObjectClassifierDef =
-    classifier_def(c"cli_none", c"classifier returning None", hv_cli_none_classify, None, Some(hv_cli_none_le));
 
 /// `HV.cli_none()`: classifies every object as None.
-pub unsafe extern "C" fn hv_cli_none(self_: *mut NyHeapViewObject, _args: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe { NyObjectClassifier_New((*self_).ms, self_.cast(), &raw mut HV_CLI_NONE_DEF) })
+pub unsafe extern "C" fn hv_cli_none(hv: *mut NyHeapViewObject, args: *mut pyo3::ffi::PyObject) -> *mut pyo3::ffi::PyObject {
+    unsafe { raw_method(hv, args, |hv, _| ObjectClassifier::new(hv.py(), CliNone { hv: hv.clone().unbind() })) }
 }
 
-// ---- cli_type -----------------------------------------------------------
+// ---- cli_type -----------------------------------------------------------------
 
-unsafe extern "C" fn hv_cli_type_classify(_ms: *mut HeapycState, _hv: *mut PyObject, obj: *mut PyObject) -> *mut PyObject {
-    py::Py_NewRef(py::Py_TYPE(obj).cast())
+struct CliType {
+    hv: Py<PyAny>,
 }
 
-unsafe extern "C" fn hv_cli_type_le(_self: *mut PyObject, a: *mut PyObject, b: *mut PyObject) -> c_int {
-    if py::PyType_Check(a) == 0 || py::PyType_Check(b) == 0 {
-        py::PyErr_SetString(py::PyExc_TypeError, c"hv_cli_type_le: types expected".as_ptr());
-        return -1;
+impl Classify for CliType {
+    fn classify<'py>(&self, obj: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        Ok(obj.get_type().into_any())
     }
-    (a == b || py::PyType_IsSubtype(a.cast(), b.cast()) != 0) as c_int
+    fn has_le(&self) -> bool {
+        true
+    }
+    fn le(&self, a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>) -> PyResult<bool> {
+        match (a.cast::<PyType>(), b.cast::<PyType>()) {
+            (Ok(a), Ok(b)) => Ok(a.is(b) || a.is_subclass(b)?),
+            _ => Err(pyo3::exceptions::PyTypeError::new_err("hv_cli_type_le: types expected")),
+        }
+    }
+    hv_only_traverse!();
 }
-
-static mut HV_CLI_TYPE_DEF: NyObjectClassifierDef = classifier_def(
-    c"cli_type",
-    c"classifier returning object type",
-    hv_cli_type_classify,
-    None,
-    Some(hv_cli_type_le),
-);
 
 /// `HV.cli_type()`: classifies by type.
-pub unsafe extern "C" fn hv_cli_type(self_: *mut NyHeapViewObject, _args: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe { NyObjectClassifier_New((*self_).ms, self_.cast(), &raw mut HV_CLI_TYPE_DEF) })
+pub unsafe extern "C" fn hv_cli_type(hv: *mut NyHeapViewObject, args: *mut pyo3::ffi::PyObject) -> *mut pyo3::ffi::PyObject {
+    unsafe { raw_method(hv, args, |hv, _| ObjectClassifier::new(hv.py(), CliType { hv: hv.clone().unbind() })) }
 }
 
-// ---- cli_id -------------------------------------------------------------
+// ---- cli_id -------------------------------------------------------------------
 
-unsafe extern "C" fn hv_cli_id_classify(_ms: *mut HeapycState, _self: *mut PyObject, arg: *mut PyObject) -> *mut PyObject {
-    py::Py_NewRef(arg)
+struct CliId {
+    hv: Py<PyAny>,
 }
 
-unsafe extern "C" fn hv_cli_id_le(_self: *mut PyObject, a: *mut PyObject, b: *mut PyObject) -> c_int {
-    (a <= b) as c_int
+impl Classify for CliId {
+    fn classify<'py>(&self, obj: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        Ok(obj.clone())
+    }
+    fn has_le(&self) -> bool {
+        true
+    }
+    fn le(&self, a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>) -> PyResult<bool> {
+        Ok(a.as_ptr() <= b.as_ptr())
+    }
+    hv_only_traverse!();
 }
-
-static mut HV_CLI_ID_DEF: NyObjectClassifierDef = classifier_def(
-    c"cli_id",
-    c"classifier returning the object itself",
-    hv_cli_id_classify,
-    None,
-    Some(hv_cli_id_le),
-);
 
 /// `HV.cli_id()`: classifies by identity.
-pub unsafe extern "C" fn hv_cli_id(self_: *mut NyHeapViewObject, _args: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe { NyObjectClassifier_New((*self_).ms, self_.cast(), &raw mut HV_CLI_ID_DEF) })
+pub unsafe extern "C" fn hv_cli_id(hv: *mut NyHeapViewObject, args: *mut pyo3::ffi::PyObject) -> *mut pyo3::ffi::PyObject {
+    unsafe { raw_method(hv, args, |hv, _| ObjectClassifier::new(hv.py(), CliId { hv: hv.clone().unbind() })) }
 }
 
-// ---- cli_indisize -------------------------------------------------------
+// ---- cli_idset ----------------------------------------------------------------
 
-#[repr(C)]
-struct IndisizeObject {
-    head: TupleLikeHead,
-    hv: *mut NyHeapViewObject,
-    memo: *mut PyObject,
-}
-const _: () = assert!(offset_of!(IndisizeObject, hv) == TUPLELIKE_ITEMS);
-
-unsafe extern "C" fn hv_cli_indisize_memoized_kind(
-    ms: *mut HeapycState,
-    self_: *mut IndisizeObject,
-    size: *mut PyObject,
-) -> *mut PyObject {
-    // Caller assumes it owns both size and the return value.
-    memo_setdefault(ms, (*self_).memo, size)
+struct CliIdset {
+    hv: Py<PyAny>,
 }
 
-unsafe extern "C" fn hv_cli_indisize_classify(
-    ms: *mut HeapycState,
-    self_: *mut IndisizeObject,
-    obj: *mut PyObject,
-) -> *mut PyObject {
-    let raw_size = hv_std_size((*self_).hv, obj);
-    if raw_size == usize::MAX {
-        return null_mut();
+impl Classify for CliIdset {
+    fn classify<'py>(&self, obj: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        let tag = hv_hiding_tag(obj.py(), &self.hv);
+        Ok(NodeSet::singleton(obj, tag.as_ref())?.into_any())
     }
-    let size = py::PyLong_FromSsize_t(raw_size as isize);
-    if size.is_null() {
-        return null_mut();
+    fn has_le(&self) -> bool {
+        true
     }
-    let memoed = hv_cli_indisize_memoized_kind(ms, self_, size);
-    py::Py_DECREF(size);
-    memoed
+    fn le(&self, a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>) -> PyResult<bool> {
+        rich_le(a, b)
+    }
+    hv_only_traverse!();
 }
-
-unsafe extern "C" fn hv_cli_indisize_le(_self: *mut PyObject, a: *mut PyObject, b: *mut PyObject) -> c_int {
-    py::PyObject_RichCompareBool(a, b, py::Py_LE)
-}
-
-static mut HV_CLI_INDISIZE_DEF: NyObjectClassifierDef = classifier_def(
-    c"cli_type", // sic: the C version names it cli_type too
-    c"classifier returning object size",
-    classify_fn!(hv_cli_indisize_classify, IndisizeObject),
-    Some(classify_fn!(hv_cli_indisize_memoized_kind, IndisizeObject)),
-    Some(hv_cli_indisize_le),
-);
-
-/// `HV.cli_indisize(memo)`: classifies by individual size.
-pub unsafe extern "C" fn hv_cli_indisize(self_: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let mut memo: *mut PyObject = null_mut();
-        if py::PyArg_ParseTuple(args, c"O!:cli_indisize".as_ptr(), &raw mut py::PyDict_Type, &mut memo as *mut _) == 0 {
-            return null_mut();
-        }
-        let s = tuplelike_new::<IndisizeObject>();
-        if s.is_null() {
-            return null_mut();
-        }
-        (*s).hv = new_ref(self_);
-        (*s).memo = py::Py_NewRef(memo);
-        let r = NyObjectClassifier_New((*self_).ms, s.cast(), &raw mut HV_CLI_INDISIZE_DEF);
-        py::Py_DECREF(s.cast());
-        r
-    })
-}
-
-// ---- cli_idset ----------------------------------------------------------
-
-unsafe extern "C" fn hv_cli_idset_classify(ms: *mut HeapycState, hv: *mut NyHeapViewObject, arg: *mut PyObject) -> *mut PyObject {
-    NyImmNodeSet_NewSingleton((*(*ms).nodeset_exports).ms, arg, (*hv)._hiding_tag_).cast()
-}
-
-unsafe extern "C" fn hv_cli_idset_le(_self: *mut PyObject, a: *mut PyObject, b: *mut PyObject) -> c_int {
-    py::PyObject_RichCompareBool(a, b, py::Py_LE)
-}
-
-static mut HV_CLI_IDSET_DEF: NyObjectClassifierDef = classifier_def(
-    c"cli_idset",
-    c"classifier returning singleton set containing object itself",
-    classify_fn!(hv_cli_idset_classify, NyHeapViewObject),
-    None,
-    Some(hv_cli_idset_le),
-);
 
 /// `HV.cli_idset()`: classifies by a singleton set of the object.
-pub unsafe extern "C" fn hv_cli_idset(self_: *mut NyHeapViewObject, _args: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe { NyObjectClassifier_New((*self_).ms, self_.cast(), &raw mut HV_CLI_IDSET_DEF) })
+pub unsafe extern "C" fn hv_cli_idset(hv: *mut NyHeapViewObject, args: *mut pyo3::ffi::PyObject) -> *mut pyo3::ffi::PyObject {
+    unsafe { raw_method(hv, args, |hv, _| ObjectClassifier::new(hv.py(), CliIdset { hv: hv.clone().unbind() })) }
+}
+
+// ---- cli_indisize -------------------------------------------------------------
+
+struct CliIndisize {
+    hv: Py<PyAny>,
+    memo: Py<PyDict>,
+}
+
+impl Classify for CliIndisize {
+    fn classify<'py>(&self, obj: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        let size = hv_size(&self.hv, obj)?.into_pyobject(obj.py())?;
+        self.memoized_kind(size.as_any())
+    }
+    fn has_memoized_kind(&self) -> bool {
+        true
+    }
+    fn memoized_kind<'py>(&self, kind: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        memo_kind(self.memo.bind(kind.py()), kind)
+    }
+    fn has_le(&self) -> bool {
+        true
+    }
+    fn le(&self, a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>) -> PyResult<bool> {
+        rich_le(a, b)
+    }
+    fn data<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        Ok(PyTuple::new(py, [self.hv.bind(py).as_any(), self.memo.bind(py).as_any()])?.into_any())
+    }
+    fn traverse(&self, visit: &PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.hv)?;
+        visit.call(&self.memo)
+    }
+}
+
+/// `HV.cli_indisize(memo)`: classifies by individual size.
+pub unsafe extern "C" fn hv_cli_indisize(hv: *mut NyHeapViewObject, args: *mut pyo3::ffi::PyObject) -> *mut pyo3::ffi::PyObject {
+    unsafe {
+        raw_method(hv, args, |hv, args| {
+            let (memo,): (Bound<'_, PyDict>,) = args.extract()?;
+            ObjectClassifier::new(hv.py(), CliIndisize { hv: hv.clone().unbind(), memo: memo.unbind() })
+        })
+    }
 }

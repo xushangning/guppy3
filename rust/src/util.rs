@@ -1,11 +1,7 @@
 //! Small helpers shared by the ported modules.
 
-use std::mem::{offset_of, size_of};
-
 use pyo3::ffi as py;
-use pyo3::ffi::{PyObject, PyVarObject, Py_hash_t};
-
-use crate::ffi::PyTupleObject;
+use pyo3::ffi::PyObject;
 
 /// Owned reference released on drop (Py_CLEAR at scope exit).
 pub struct Owned(pub *mut PyObject);
@@ -26,34 +22,7 @@ macro_rules! as_visitproc {
     };
 }
 
-/// Header of a "tuple-like" struct (NYTUPLELIKE_HEAD): a tuple whose items
-/// are given names. Allocated with PyTuple_New, so tuple dealloc releases
-/// the fields.
-#[repr(C)]
-pub struct TupleLikeHead {
-    pub ob_base: PyVarObject,
-    pub ob_hash: Py_hash_t,
-}
-
-/// Offset where the named fields must start (NYTUPLELIKE_ASSERT).
-pub const TUPLELIKE_ITEMS: usize = offset_of!(PyTupleObject, ob_item);
-const _: () = assert!(size_of::<TupleLikeHead>() == TUPLELIKE_ITEMS);
-
-/// NYTUPLELIKE_NEW(T): a tuple with one item per pointer field of T.
-pub unsafe fn tuplelike_new<T>() -> *mut T {
-    let n = (size_of::<T>() - size_of::<PyTupleObject>()) / size_of::<*mut PyObject>() + 1;
-    py::PyTuple_New(n as isize).cast()
-}
-
-/// Py_NewRef for any object pointer type.
-pub unsafe fn new_ref<T>(p: *mut T) -> *mut T {
-    py::Py_NewRef(p.cast()).cast()
-}
-
-/// Py_RETURN_NONE / True / False.
-pub unsafe fn none() -> *mut PyObject {
-    py::Py_NewRef(py::Py_None())
-}
+/// Py_RETURN_TRUE / Py_RETURN_FALSE.
 pub unsafe fn py_bool(b: bool) -> *mut PyObject {
     py::Py_NewRef(if b { py::Py_True() } else { py::Py_False() })
 }
@@ -98,4 +67,40 @@ pub fn state() -> *mut crate::ffi::HeapycState {
 /// The heapyc state of one of heapyc's types (NyType_AssertModuleState).
 pub unsafe fn type_state(_type: *mut py::PyTypeObject) -> *mut crate::ffi::HeapycState {
     state()
+}
+
+// ---- pyo3 helpers ------------------------------------------------------------
+
+use pyo3::prelude::*;
+use pyo3::types::PyDict;
+
+/// `dict.setdefault(key, default)` (PyDict_SetDefaultRef).
+pub fn dict_setdefault<'py>(dict: &Bound<'py, PyDict>, key: &Bound<'py, PyAny>, default: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    let mut result = std::ptr::null_mut();
+    // SAFETY: live objects; on success `result` is a new reference.
+    let r = unsafe { crate::ffi::PyDict_SetDefaultRef(dict.as_ptr(), key.as_ptr(), default.as_ptr(), &mut result) };
+    if r == -1 {
+        return Err(PyErr::fetch(dict.py()));
+    }
+    // SAFETY: as above.
+    Ok(unsafe { Bound::from_owned_ptr(dict.py(), result) })
+}
+
+/// Memoize `kind` in `memo`: the value already stored for an equal key, or
+/// `kind` itself, newly stored.
+pub fn memo_kind<'py>(memo: &Bound<'py, PyDict>, kind: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    // SAFETY: a debug check on a live object.
+    unsafe { crate::xt::NY_ASSERT_IMMUTABLE_BUILTIN(state(), kind.as_ptr()) };
+    dict_setdefault(memo, kind, kind)
+}
+
+/// Hand a result to a C caller: a new reference, or NULL with the error set.
+pub fn into_raw<T>(py: Python<'_>, r: PyResult<Bound<'_, T>>) -> *mut py::PyObject {
+    match r {
+        Ok(b) => b.into_any().into_ptr(),
+        Err(e) => {
+            e.restore(py);
+            std::ptr::null_mut()
+        }
+    }
 }

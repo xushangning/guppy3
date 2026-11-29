@@ -548,16 +548,6 @@ pub unsafe fn raw<'a>(ng: *mut NyNodeGraphObject) -> &'a NodeGraph {
     unsafe { ng_of(ng.cast()) }
 }
 
-pub unsafe fn NyNodeGraph_New(_ms: *mut crate::ffi::HeapycState) -> *mut NyNodeGraphObject {
-    let py = unsafe { Python::assume_attached() };
-    match NodeGraph::new_empty(py) {
-        Ok(ng) => ng.into_ptr().cast(),
-        Err(e) => {
-            e.restore(py);
-            std::ptr::null_mut()
-        }
-    }
-}
 
 pub unsafe fn NyNodeGraph_AddEdge(ng: *mut NyNodeGraphObject, src: *mut PyObject, tgt: *mut PyObject) -> c_int {
     unsafe {
@@ -571,32 +561,7 @@ pub unsafe fn NyNodeGraph_Clear(ng: *mut NyNodeGraphObject) {
     unsafe { raw(ng).clear_edges(Python::assume_attached()) }
 }
 
-pub unsafe fn NyNodeGraph_SiblingNew(ng: *mut NyNodeGraphObject) -> *mut NyNodeGraphObject {
-    unsafe {
-        let py = Python::assume_attached();
-        let b = Borrowed::from_ptr(py, ng.cast()).cast_unchecked::<NodeGraph>();
-        match NodeGraph::sibling(&b) {
-            Ok(s) => s.into_ptr().cast(),
-            Err(e) => {
-                e.restore(py);
-                std::ptr::null_mut()
-            }
-        }
-    }
-}
 
-pub unsafe fn NyNodeGraph_Swap(a: *mut NyNodeGraphObject, b: *mut NyNodeGraphObject) -> c_int {
-    unsafe {
-        let py = Python::assume_attached();
-        match raw(a).swap(py, raw(b)) {
-            Ok(()) => 0,
-            Err(e) => {
-                e.restore(py);
-                -1
-            }
-        }
-    }
-}
 
 /// Edges with source `key`, as a slice into the sorted edge list (same
 /// layout as `NyNodeGraphEdge`). The slice is valid until the graph changes.
@@ -607,16 +572,3 @@ pub(crate) unsafe fn region<'a>(ng: *mut NyNodeGraphObject, key: *mut PyObject) 
     }
 }
 
-pub unsafe fn NyNodeGraph_Region(
-    ng: *mut NyNodeGraphObject,
-    key: *mut PyObject,
-    lop: *mut *mut NyNodeGraphEdge,
-    hip: *mut *mut NyNodeGraphEdge,
-) -> c_int {
-    unsafe {
-        let es = region(ng, key).unwrap_or(&[]);
-        *lop = es.as_ptr().cast_mut();
-        *hip = es.as_ptr().add(es.len()).cast_mut();
-    }
-    0
-}

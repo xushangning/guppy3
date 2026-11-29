@@ -17,12 +17,16 @@ pub fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(has_deferred_refcount, m)?)?;
     m.add_function(wrap_pyfunction!(xmemstats, m)?)?;
     m.add_class::<crate::nodegraph::NodeGraph>()?;
+    m.add_class::<crate::classifier::ObjectClassifier>()?;
+    m.add_class::<crate::relation::Relation>()?;
     {
         let py = m.py();
         // SAFETY: module init runs once, before any use of the state.
         let s = unsafe { &mut *crate::util::state() };
         s.NodeGraph_Type = py.get_type::<crate::nodegraph::NodeGraph>().into_ptr().cast();
         s.NodeGraphIter_Type = py.get_type::<crate::nodegraph::NodeGraphIter>().into_ptr().cast();
+        s.ObjectClassifier_Type = py.get_type::<crate::classifier::ObjectClassifier>().into_ptr().cast();
+        s.Relation_Type = py.get_type::<crate::relation::Relation>().into_ptr().cast();
     }
     if unsafe { module_exec(m.as_ptr()) } == -1 {
         return Err(PyErr::fetch(m.py()));
@@ -128,12 +132,10 @@ pub unsafe fn module_exec(m: *mut PyObject) -> c_int {
         }
         crate::data::rootstate_init();
         let s = &mut *ms;
-        let types: [(*mut PyType_Spec, *mut PyObject, bool, *mut *mut PyTypeObject); 6] = [
+        let types: [(*mut PyType_Spec, *mut PyObject, bool, *mut *mut PyTypeObject); 4] = [
             ((&raw mut crate::tables::NyHeapView_Spec).cast(), null_mut(), true, &raw mut s.HeapView_Type),
             ((&raw mut crate::tables::NyHorizon_Spec).cast(), null_mut(), true, &raw mut s.Horizon_Type),
             ((&raw mut crate::tables::NyNodeTuple_Spec).cast(), (&raw mut py::PyTuple_Type).cast(), false, &raw mut s.NodeTuple_Type),
-            ((&raw mut crate::tables::NyObjectClassifier_Spec).cast(), null_mut(), true, &raw mut s.ObjectClassifier_Type),
-            ((&raw mut crate::tables::NyRelation_Spec).cast(), null_mut(), true, &raw mut s.Relation_Type),
             ((&raw mut crate::tables::NyRootState_Spec).cast(), null_mut(), true, &raw mut s.RootState_Type),
         ];
         for (spec, bases, add, slot) in types {

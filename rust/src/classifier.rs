@@ -1,291 +1,218 @@
-//! ObjectClassifier methods (from src/heapy/classifier.c). The type itself
-//! is still defined in C.
+//! ObjectClassifier: the objects the `HV.cli_*` factory methods return
+//! (src/heapy/classifier.c). Each kind of classifier implements
+//! [`Classify`]; ObjectClassifier wraps one for Python.
 
-use std::ffi::c_int;
-use std::ptr::null_mut;
+use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::prelude::*;
+use pyo3::types::{PyDict, PyList};
+use pyo3::{PyTraverseError, PyVisit};
 
-use pyo3::ffi as py;
-use pyo3::ffi::PyObject;
+use crate::gil::GilCell;
+use crate::iterate::{for_each_item, materialize_ordered};
+use crate::nodegraph::NodeGraph;
+use crate::visit::CONTINUE;
 
-use crate::ffi::*;
-#[allow(unused_imports)]
-use crate::xt::NY_ASSERT_IMMUTABLE_BUILTIN;
-#[allow(unused_imports)]
-use crate::nodegraph::NyNodeGraph_AddEdge;
-#[allow(unused_imports)]
-use crate::nodegraph::NyNodeGraph_New;
-#[allow(unused_imports)]
-use crate::iterate::iterable_iterate;
-#[allow(unused_imports)]
-use crate::iterate::iterable_materialize_ordered;
-use crate::guard::ffi_guard;
-use crate::hv_cli::{classify, memoized_kind};
-use crate::ffi::PyDict_SetDefaultRef;
-use crate::util::Owned;
+/// A way of classifying objects into kinds.
+pub trait Classify: Send + Sync + 'static {
+    /// The kind of `obj`.
+    fn classify<'py>(&self, obj: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>>;
 
-
-unsafe fn module_state(cli: *mut NyObjectClassifierObject) -> *mut HeapycState {
-    crate::util::type_state(py::Py_TYPE(cli.cast()))
-}
-
-#[repr(C)]
-struct SelectArg {
-    cli: *mut NyObjectClassifierObject,
-    ms: *mut HeapycState,
-    kind: *mut PyObject,
-    ret: *mut PyObject,
-    cmp: c_int,
-}
-
-unsafe extern "C" fn cli_select_kind(obj: *mut PyObject, ta: *mut SelectArg) -> c_int {
-    let ta = &*ta;
-    let kind = classify(ta.ms, ta.cli, obj);
-    if kind.is_null() {
-        return -1;
+    /// Whether `memoized_kind` does more than return its argument.
+    fn has_memoized_kind(&self) -> bool {
+        false
     }
-    let _kind = Owned(kind);
-    match NyObjectClassifier_Compare(ta.cli, kind, ta.kind, ta.cmp) {
-        -1 => -1,
-        0 => 0,
-        _ => {
-            if py::PyList_Append(ta.ret, obj) == -1 {
-                -1
-            } else {
-                0
+
+    /// The canonical object for a kind equal to `kind` (the one `classify`
+    /// returns), so kinds can be compared by identity.
+    fn memoized_kind<'py>(&self, kind: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        Ok(kind.clone())
+    }
+
+    /// Whether kinds are ordered (`le` is defined), beyond equality.
+    fn has_le(&self) -> bool {
+        false
+    }
+
+    /// Kind `a` is a subkind of, or equal to, kind `b`.
+    fn le(&self, _a: &Bound<'_, PyAny>, _b: &Bound<'_, PyAny>) -> PyResult<bool> {
+        Err(PyValueError::new_err("This classifier supports only equality selection."))
+    }
+
+    /// The classifier's data as Python sees it (`C.self`).
+    fn data<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>>;
+
+    /// Visit the Python objects held, for the GC.
+    fn traverse(&self, visit: &PyVisit<'_>) -> Result<(), PyTraverseError>;
+}
+
+/// The comparison operators of `select` and `cli_findex`, numbered as in
+/// classifier.h (CLI_LT ... CLI_GE).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Cmp {
+    Lt = 0,
+    Le = 1,
+    Eq = 2,
+    Ne = 3,
+    Gt = 4,
+    Ge = 5,
+}
+
+impl Cmp {
+    /// The operator named by a string (< <= == != > >=).
+    pub fn parse(s: &Bound<'_, PyAny>) -> PyResult<Cmp> {
+        let s = s.cast::<pyo3::types::PyString>().map_err(|_| PyTypeError::new_err("Compare argument must be a string."))?;
+        Ok(match s.to_str()? {
+            "<" => Cmp::Lt,
+            "<=" => Cmp::Le,
+            "==" => Cmp::Eq,
+            "!=" => Cmp::Ne,
+            ">" => Cmp::Gt,
+            ">=" => Cmp::Ge,
+            _ => return Err(PyValueError::new_err("Compare argument must be one of < <= == != > >=")),
+        })
+    }
+}
+
+#[pyclass(module = "guppy.heapy.heapyc", name = "ObjectClassifier", frozen, immutable_type)]
+#[doc = "This is the type of objects created by the hv_cli_* factory methods of\nHeapView objects. See HeapView.__doc__ and the factory methods for the\ndifferent kinds of classifiers that are supported.\n"]
+pub struct ObjectClassifier {
+    /// None once cleared by the GC.
+    imp: GilCell<Option<Box<dyn Classify>>>,
+}
+
+impl ObjectClassifier {
+    pub fn new<'py>(py: Python<'py>, imp: impl Classify) -> PyResult<Bound<'py, ObjectClassifier>> {
+        Bound::new(py, ObjectClassifier { imp: GilCell::new(Some(Box::new(imp))) })
+    }
+
+    fn with<R>(&self, py: Python<'_>, f: impl FnOnce(&dyn Classify) -> PyResult<R>) -> PyResult<R> {
+        // A shared borrow: classifiers nest and re-enter freely; only the
+        // GC's clear takes the value out.
+        let imp = self.imp.borrow(py);
+        match imp.as_deref() {
+            Some(imp) => f(imp),
+            None => Err(PyValueError::new_err("classifier has been cleared")),
+        }
+    }
+
+    pub fn classify<'py>(&self, obj: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        self.with(obj.py(), |c| c.classify(obj))
+    }
+
+    pub fn memoized_kind<'py>(&self, kind: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        self.with(kind.py(), |c| c.memoized_kind(kind))
+    }
+
+    pub fn has_memoized_kind(&self, py: Python<'_>) -> bool {
+        self.with(py, |c| Ok(c.has_memoized_kind())).unwrap_or(false)
+    }
+
+    fn has_le(&self, py: Python<'_>) -> bool {
+        self.with(py, |c| Ok(c.has_le())).unwrap_or(false)
+    }
+
+    /// Compare kinds `a` and `b` with `cmp`, using `le` for the orderings.
+    pub fn compare(&self, a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>, cmp: Cmp) -> PyResult<bool> {
+        let le = |x: &Bound<'_, PyAny>, y: &Bound<'_, PyAny>| self.with(a.py(), |c| c.le(x, y));
+        match cmp {
+            Cmp::Lt | Cmp::Gt if a.is(b) => Ok(false),
+            Cmp::Lt | Cmp::Le => le(a, b),
+            Cmp::Eq => Ok(a.is(b)),
+            Cmp::Ne => Ok(!a.is(b)),
+            Cmp::Gt | Cmp::Ge => le(b, a),
+        }
+    }
+}
+
+#[pymethods]
+impl ObjectClassifier {
+    /// `C.self`, the classifier's data. pyo3 cannot name a getter after a
+    /// Rust keyword, so it is looked up here, after the normal attributes.
+    fn __getattr__<'py>(&self, py: Python<'py>, name: &str) -> PyResult<Bound<'py, PyAny>> {
+        if name == "self" {
+            return self.with(py, |c| c.data(py));
+        }
+        Err(pyo3::exceptions::PyAttributeError::new_err(format!("'ObjectClassifier' object has no attribute '{name}'")))
+    }
+
+    #[pyo3(name = "classify", signature = (object, /), text_signature = "($self, object, /)")]
+    #[doc = "C.classify(object) -> object\n\nReturn the kind of an object.\n\nThe object is classified by C, to get its kind which is then returned."]
+    fn py_classify<'py>(&self, object: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        self.classify(object)
+    }
+
+    #[pyo3(signature = (iterable, /), text_signature = None)]
+    #[doc = "C.partition(X:iterable) -> dict\n\nReturn a partition of a set of objects.\n\nEach object in X is classified by C to get its kind. The partition\nreturned is a mapping from each different kind to a list containing\nthe objects of that kind."]
+    fn partition<'py>(&self, iterable: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyDict>> {
+        let py = iterable.py();
+        let map = PyDict::new(py);
+        let mat = materialize_ordered(iterable)?;
+        for_each_item(&mat, |obj| {
+            let kind = self.classify(&obj)?;
+            // kind may have a Python-level __hash__ (a metaclass from
+            // cli_type), so this may run Python code.
+            let list = match map.get_item(&kind)? {
+                Some(l) => l,
+                None => crate::util::dict_setdefault(&map, &kind, PyList::empty(py).as_any())?,
+            };
+            list.cast::<PyList>()?.append(&*obj)?;
+            CONTINUE
+        })?;
+        Ok(map)
+    }
+
+    #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
+    #[doc = "C.partition(X:iterable) -> dict\n\nReturn a partition of a set of objects.\n\nEach object in X is classified by C to get its kind. The partition\nreturned is a mapping from each different kind to a list containing\nthe objects of that kind."]
+    fn epartition<'py>(&self, object: &Bound<'py, PyAny>) -> PyResult<Bound<'py, NodeGraph>> {
+        let py = object.py();
+        let emap = NodeGraph::new_empty(py)?;
+        let mat = materialize_ordered(object)?;
+        for_each_item(&mat, |obj| {
+            let kind = self.classify(&obj)?;
+            emap.get().add_edge(py, &kind, &obj);
+            CONTINUE
+        })?;
+        Ok(emap)
+    }
+
+    #[pyo3(signature = (iterable, kind, cmp, /), text_signature = None)]
+    #[doc = "C.select(X:iterable, kind:object, cmp:string) -> list\n\nSelect objects of a particular kind.\n\nEach object in X is classified by C to get its kind and this is\ncompared with the kind argument to determine if the object will\nbe returned in the return list. The cmp argumt tells how the\nkind of the object OK is compared to the kind argument AK \nand can be one of < <= == != > >= .\n\nThe comparison '<=' used depends on the classifier. Not all\nclassifier may have such a comparison available. The common\ncases where it is available are:\n\nFor the type classifier:\n\n    A <= B means A is a subtype of B.\n\nFor the size classifier:\n\n    A <= B means that the size A is less or equal than B.\n\nFor the referenced-by classifier:\n\n    A <= B means that A is a subset of B.\n"]
+    fn select<'py>(&self, iterable: &Bound<'py, PyAny>, kind: &Bound<'py, PyAny>, cmp: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyList>> {
+        let py = iterable.py();
+        let cmp = Cmp::parse(cmp)?;
+        if !(cmp == Cmp::Eq || cmp == Cmp::Ne || self.has_le(py)) {
+            return Err(PyValueError::new_err("This classifier supports only equality selection."));
+        }
+        let kind = self.memoized_kind(kind)?;
+        let mat = materialize_ordered(iterable)?;
+        let ret = PyList::empty(py);
+        for_each_item(&mat, |obj| {
+            if self.compare(&self.classify(&obj)?, &kind, cmp)? {
+                ret.append(&*obj)?;
             }
+            CONTINUE
+        })?;
+        Ok(ret)
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        // SAFETY: tp_traverse runs with the GIL held.
+        let py = unsafe { Python::assume_attached() };
+        match self.imp.try_borrow(py) {
+            Some(imp) => imp.as_deref().map_or(Ok(()), |c| c.traverse(&visit)),
+            None => Ok(()),
         }
+    }
+
+    fn __clear__(&self) {
+        // SAFETY: tp_clear runs with the GIL held.
+        let py = unsafe { Python::assume_attached() };
+        let old = self.imp.replace(py, None);
+        drop(old);
     }
 }
 
-/// `C.select(X, kind, cmp) -> list`: the objects in X whose kind compares
-/// to `kind` as `cmp` (one of < <= == != > >=).
-pub unsafe extern "C" fn cli_select(self_: *mut NyObjectClassifierObject, args: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let ms = module_state(self_);
-        let mut x: *mut PyObject = null_mut();
-        let mut kind: *mut PyObject = null_mut();
-        let mut cmp: *mut PyObject = null_mut();
-        if py::PyArg_ParseTuple(
-            args,
-            c"OOO:select".as_ptr(),
-            &mut x as *mut _,
-            &mut kind as *mut _,
-            &mut cmp as *mut _,
-        ) == 0
-        {
-            return null_mut();
-        }
-        let cmp = cli_cmp_as_int(cmp);
-        if cmp == -1 {
-            return null_mut();
-        }
-        if !(0..=CLI_MAX as c_int).contains(&cmp) {
-            py::PyErr_SetString(py::PyExc_ValueError, c"Invalid value of cmp argument.".as_ptr());
-            return null_mut();
-        }
-        if !(cmp == CLI_EQ as c_int || cmp == CLI_NE as c_int || (*(*self_).def).cmp_le.is_some()) {
-            py::PyErr_SetString(py::PyExc_ValueError, c"This classifier supports only equality selection.".as_ptr());
-            return null_mut();
-        }
-        let kind = memoized_kind(ms, self_, kind);
-        if kind.is_null() {
-            return null_mut();
-        }
-        let _kind = Owned(kind);
-        let mat = iterable_materialize_ordered(ms, x);
-        if mat.is_null() {
-            return null_mut();
-        }
-        let _mat = Owned(mat);
-        let mut ta = SelectArg { cli: self_, ms, kind, ret: py::PyList_New(0), cmp };
-        if ta.ret.is_null() {
-            return null_mut();
-        }
-        if iterable_iterate(ms, mat, as_visitproc!(cli_select_kind, SelectArg), (&raw mut ta).cast()) == -1 {
-            py::Py_DECREF(ta.ret);
-            return null_mut();
-        }
-        ta.ret
-    })
-}
-
-#[repr(C)]
-struct EPartitionArg {
-    cli: *mut NyObjectClassifierObject,
-    ms: *mut HeapycState,
-    emap: *mut NyNodeGraphObject,
-}
-
-unsafe extern "C" fn cli_epartition_iter(obj: *mut PyObject, ta: *mut EPartitionArg) -> c_int {
-    let ta = &*ta;
-    let kind = classify(ta.ms, ta.cli, obj);
-    if kind.is_null() {
-        return -1;
-    }
-    let _kind = Owned(kind);
-    if NyNodeGraph_AddEdge(ta.emap, kind, obj) == -1 {
-        -1
-    } else {
-        0
-    }
-}
-
-/// `C.epartition(X) -> NodeGraph`: edges from each kind to its objects.
-pub unsafe extern "C" fn cli_epartition(self_: *mut NyObjectClassifierObject, iterable: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let ms = module_state(self_);
-        let mat = iterable_materialize_ordered(ms, iterable);
-        if mat.is_null() {
-            return null_mut();
-        }
-        let _mat = Owned(mat);
-        let mut ta = EPartitionArg { cli: self_, ms, emap: NyNodeGraph_New(ms) };
-        if ta.emap.is_null() {
-            return null_mut();
-        }
-        if iterable_iterate(ms, mat, as_visitproc!(cli_epartition_iter, EPartitionArg), (&raw mut ta).cast()) == -1 {
-            py::Py_DECREF(ta.emap.cast());
-            return null_mut();
-        }
-        ta.emap.cast()
-    })
-}
-
-/// `C.classify(obj) -> kind`
-pub unsafe extern "C" fn cli_classify(self_: *mut NyObjectClassifierObject, object: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe { classify(module_state(self_), self_, object) })
-}
-
-#[repr(C)]
-struct PartitionArg {
-    cli: *mut NyObjectClassifierObject,
-    ms: *mut HeapycState,
-    map: *mut PyObject,
-}
-
-unsafe extern "C" fn cli_partition_iter(obj: *mut PyObject, ta: *mut PartitionArg) -> c_int {
-    let ta = &*ta;
-    let kind = classify(ta.ms, ta.cli, obj);
-    if kind.is_null() {
-        return -1;
-    }
-    let _kind = Owned(kind);
-    // kind may have a Python-level __hash__ (a metaclass from cli_type), so
-    // this is not NY_ASSERT_IMMUTABLE_BUILTIN territory.
-    let mut list: *mut PyObject = null_mut();
-    if py::PyDict_GetItemRef(ta.map, kind, &mut list) == -1 {
-        return -1;
-    }
-    if list.is_null() {
-        let new_list = Owned(py::PyList_New(0));
-        if new_list.0.is_null() || PyDict_SetDefaultRef(ta.map, kind, new_list.0, &mut list) == -1 {
-            return -1;
-        }
-    }
-    let list = Owned(list);
-    py::PyList_Append(list.0, obj)
-}
-
-/// `C.partition(X) -> dict`: kind -> list of the objects of that kind.
-pub unsafe extern "C" fn cli_partition(self_: *mut NyObjectClassifierObject, args: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let ms = module_state(self_);
-        let mut iterable: *mut PyObject = null_mut();
-        if py::PyArg_ParseTuple(args, c"O:partition".as_ptr(), &mut iterable as *mut _) == 0 {
-            return null_mut();
-        }
-        let mat = iterable_materialize_ordered(ms, iterable);
-        if mat.is_null() {
-            return null_mut();
-        }
-        let _mat = Owned(mat);
-        let mut ta = PartitionArg { cli: self_, ms, map: py::PyDict_New() };
-        if ta.map.is_null() {
-            return null_mut();
-        }
-        if iterable_iterate(ms, mat, as_visitproc!(cli_partition_iter, PartitionArg), (&raw mut ta).cast()) == -1 {
-            py::Py_DECREF(ta.map);
-            return null_mut();
-        }
-        ta.map
-    })
-}
-
-// ---- ObjectClassifier core and type slots ----------------------------------
-
-type Visit = Option<unsafe extern "C" fn(*mut PyObject, *mut std::ffi::c_void) -> c_int>;
-
-/// Compare kinds a and b with one of the CLI_* operators, using the
-/// classifier's `cmp_le` for the ordering ones.
-pub unsafe extern "C" fn NyObjectClassifier_Compare(cli: *mut NyObjectClassifierObject, a: *mut PyObject, b: *mut PyObject, cmp: c_int) -> c_int {
-    let le = |x, y| match (*(*cli).def).cmp_le {
-        Some(f) => f((*cli).self_, x, y),
-        None => {
-            py::PyErr_SetString(py::PyExc_ValueError, c"This classifier supports only equality selection.".as_ptr());
-            -1
-        }
-    };
-    match cmp as u32 {
-        CLI_LT if a == b => 0,
-        CLI_LT | CLI_LE => le(a, b),
-        CLI_EQ => (a == b) as c_int,
-        CLI_NE => (a != b) as c_int,
-        CLI_GT if a == b => 0,
-        CLI_GT | CLI_GE => le(b, a),
-        _ => {
-            py::PyErr_SetString(py::PyExc_ValueError, c"Invalid cmp argument to NyNyObjectClassifier_Compare".as_ptr());
-            -1
-        }
-    }
-}
-
-/// The CLI_* code of a comparison string (< <= == != > >=).
-pub unsafe extern "C" fn cli_cmp_as_int(cmp: *mut PyObject) -> c_int {
-    if py::PyUnicode_Check(cmp) == 0 {
-        py::PyErr_SetString(py::PyExc_TypeError, c"Compare argument must be a string.".as_ptr());
-        return -1;
-    }
-    let s = py::PyUnicode_AsUTF8(cmp);
-    if s.is_null() {
-        return -1;
-    }
-    let s = std::ffi::CStr::from_ptr(s).to_bytes();
-    match [&b"<"[..], b"<=", b"==", b"!=", b">", b">="].iter().position(|c| *c == s) {
-        Some(i) => i as c_int,
-        None => {
-            py::PyErr_SetString(py::PyExc_ValueError, c"Compare argument must be one of < <= == != > >=".as_ptr());
-            -1
-        }
-    }
-}
-
-/// A classifier object with the given implementation and data object.
-pub unsafe extern "C" fn NyObjectClassifier_New(ms: *mut HeapycState, self_: *mut PyObject, def: *mut NyObjectClassifierDef) -> *mut PyObject {
-    let op = crate::ffi::_PyObject_GC_New((*ms).ObjectClassifier_Type).cast::<NyObjectClassifierObject>();
-    if op.is_null() {
-        return null_mut();
-    }
-    (*op).self_ = py::Py_NewRef(self_);
-    (*op).def = def;
-    py::PyObject_GC_Track(op.cast());
-    op.cast()
-}
-
-pub unsafe extern "C" fn cli_dealloc(op: *mut NyObjectClassifierObject) {
-    let tp = py::Py_TYPE(op.cast());
-    py::PyObject_GC_UnTrack(op.cast());
-    cli_clear(op);
-    py::PyObject_GC_Del(op.cast());
-    py::Py_DECREF(tp.cast());
-}
-
-pub unsafe extern "C" fn cli_traverse(op: *mut NyObjectClassifierObject, visit: Visit, arg: *mut std::ffi::c_void) -> c_int {
-    visit!(visit, arg, py::Py_TYPE(op.cast()));
-    visit!(visit, arg, (*op).self_);
-    0
-}
-
-pub unsafe extern "C" fn cli_clear(op: *mut NyObjectClassifierObject) -> c_int {
-    py::Py_XDECREF(std::mem::replace(&mut (*op).self_, null_mut()));
-    0
+/// The ObjectClassifier `obj`, or the TypeError `msg`.
+pub fn expect_classifier<'py>(obj: &Bound<'py, PyAny>, msg: &str) -> PyResult<Bound<'py, ObjectClassifier>> {
+    obj.cast::<ObjectClassifier>().cloned().map_err(|_| PyTypeError::new_err(msg.to_owned()))
 }

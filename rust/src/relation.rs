@@ -89,8 +89,7 @@ pub unsafe extern "C" fn rel_richcompare(v: *mut PyObject, w: *mut PyObject, op:
 check_sig!(rel_richcompare: unsafe extern "C" fn(*mut PyObject, *mut PyObject, c_int) -> *mut PyObject);
 
 /// `HV.cli_inrel(referrers, memokind, memorel, memorel_stw)`: classifier by
-/// incoming relations. Its classify / memoized_kind callbacks are large and
-/// still in C (hv_cli_inrel_def in src/heapy/hv_cli_rel.c).
+/// incoming relations.
 #[cfg_attr(ported = "hv_cli_inrel", no_mangle)]
 pub unsafe extern "C" fn hv_cli_inrel(hv: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
@@ -129,7 +128,7 @@ pub unsafe extern "C" fn hv_cli_inrel(hv: *mut NyHeapViewObject, args: *mut PyOb
         let r = if (*s).rel.is_null() {
             null_mut()
         } else {
-            NyObjectClassifier_New(ms, s.cast(), &raw mut hv_cli_inrel_def)
+            NyObjectClassifier_New(ms, s.cast(), &raw mut HV_CLI_INREL_DEF)
         };
         py::Py_DECREF(s.cast());
         r
@@ -183,3 +182,206 @@ pub unsafe extern "C" fn rel_clear(op: *mut NyRelationObject) -> c_int {
     0
 }
 check_sig!(rel_clear: unsafe extern "C" fn(*mut NyRelationObject) -> c_int);
+
+// ---- the inrel classifier ------------------------------------------------
+
+use crate::hv_cli::classifier_def;
+use crate::stw::StopWorld;
+use crate::util::Owned;
+
+/// Relations with these relator types are memoized even while the world is
+/// stopped (their hash and equality run no Python code).
+unsafe fn inrel_should_memoize_in_stw(rel: *mut NyRelationObject) -> bool {
+    let relator = (*rel).relator;
+    if relator == py::Py_None() || relator == py::Py_True() || relator == py::Py_False() {
+        return true;
+    }
+    let t = py::Py_TYPE(relator);
+    t == &raw mut py::PyBool_Type || t == &raw mut py::PyLong_Type || t == &raw mut py::PyUnicode_Type
+}
+
+#[repr(C)]
+struct MemoRelArg {
+    ms: *mut HeapycState,
+    memorel: *mut PyObject,
+    memorel_stw: *mut PyObject,
+    ns: *mut NyNodeSetObject,
+}
+
+unsafe extern "C" fn inrel_visit_memoize_relation(obj: *mut PyObject, arg: *mut MemoRelArg) -> c_int {
+    let arg = &*arg;
+    if py::PyObject_TypeCheck(obj, (*arg.ms).Relation_Type) == 0 {
+        let name = std::ffi::CStr::from_ptr((*py::Py_TYPE(obj)).tp_name).to_string_lossy();
+        let msg = CString::new(format!(
+            "inrel_visit_memoize_relation: can only memoize relation (not \"{name:.200}\")"
+        ))
+        .unwrap();
+        py::PyErr_SetString(py::PyExc_TypeError, msg.as_ptr());
+        return -1;
+    }
+    let memorel = if inrel_should_memoize_in_stw(obj.cast()) { arg.memorel_stw } else { arg.memorel };
+    let mut mrel: *mut PyObject = null_mut();
+    if PyDict_SetDefaultRef(memorel, obj, obj, &mut mrel) == -1 {
+        return -1;
+    }
+    let mrel = Owned(mrel);
+    if NyNodeSet_setobj(arg.ns, mrel.0) == -1 {
+        -1
+    } else {
+        0
+    }
+}
+
+/// Memoize a kind whose relations are already memoized.
+unsafe fn inrel_fast_memoized_kind(self_: *mut InRelObject, kind: *mut PyObject) -> *mut PyObject {
+    let mut result: *mut PyObject = null_mut();
+    if PyDict_SetDefaultRef((*self_).memokind, kind, kind, &mut result) == -1 {
+        return null_mut();
+    }
+    result
+}
+
+unsafe extern "C" fn hv_cli_inrel_memoized_kind(ms: *mut HeapycState, self_: *mut InRelObject, kind: *mut PyObject) -> *mut PyObject {
+    let mat = iterable_materialize(ms, kind);
+    if mat.is_null() {
+        return null_mut();
+    }
+    let _mat = Owned(mat);
+    let mut arg = MemoRelArg {
+        ms,
+        memorel: (*self_).memorel,
+        memorel_stw: (*self_).memorel_stw,
+        ns: hv_mutnodeset_new((*self_).hv),
+    };
+    if arg.ns.is_null() {
+        return null_mut();
+    }
+    let result = if iterable_iterate(ms, mat, as_visitproc!(inrel_visit_memoize_relation, MemoRelArg), (&raw mut arg).cast()) == -1
+        || NyNodeSet_be_immutable(&mut arg.ns) == -1
+    {
+        null_mut()
+    } else {
+        inrel_fast_memoized_kind(self_, arg.ns.cast())
+    };
+    py::Py_XDECREF(arg.ns.cast());
+    result
+}
+
+#[repr(C)]
+struct InrelVisitArg {
+    hr: NyHeapRelate, // must be first: the visit callback gets &hr
+    err: c_int,
+    ms: *mut HeapycState,
+    relset: *mut NyNodeSetObject,
+    rel: *mut NyRelationObject, // reused lookup key; relator is borrowed
+    memorel_stw: *mut PyObject,
+    has_unsafe: bool,
+}
+
+unsafe extern "C" fn hv_cli_inrel_visit(kind: u32, relator: *mut PyObject, arg: *mut NyHeapRelate) -> c_int {
+    let arg = &mut *arg.cast::<InrelVisitArg>();
+    arg.err = -1;
+    let relator = if relator.is_null() {
+        if !py::PyErr_Occurred().is_null() {
+            return -1;
+        }
+        py::Py_NewRef(py::Py_None())
+    } else {
+        relator // a new reference from the relate function
+    };
+    (*arg.rel).kind = kind as c_int;
+    (*arg.rel).relator = relator;
+    let rel: *mut PyObject = (|| {
+        if inrel_should_memoize_in_stw(arg.rel) {
+            let mut rel: *mut PyObject = null_mut();
+            if py::PyDict_GetItemRef(arg.memorel_stw, arg.rel.cast(), &mut rel) == -1 {
+                return null_mut();
+            }
+            if rel.is_null() {
+                rel = NyRelation_New(arg.ms, kind as c_int, relator).cast();
+                if rel.is_null() {
+                    return null_mut();
+                }
+                if py::PyDict_SetItem(arg.memorel_stw, rel, rel) == -1 {
+                    py::Py_DECREF(rel);
+                    return null_mut();
+                }
+            }
+            rel
+        } else {
+            arg.has_unsafe = true;
+            NyRelation_New(arg.ms, kind as c_int, relator).cast()
+        }
+    })();
+    if !rel.is_null() {
+        if NyNodeSet_setobj(arg.relset, rel) != -1 {
+            arg.err = 0;
+        }
+        py::Py_DECREF(rel);
+    }
+    py::Py_DECREF(relator);
+    (*arg.rel).relator = py::Py_None(); // restored without incref, as it was
+    arg.err
+}
+
+/// The set of relations by which obj's referrers refer to it.
+unsafe extern "C" fn hv_cli_inrel_classify(ms: *mut HeapycState, self_: *mut InRelObject, obj: *mut PyObject) -> *mut PyObject {
+    let s = &*self_;
+    let mut crva = InrelVisitArg {
+        hr: NyHeapRelate { flags: 0, hv: s.hv.cast(), src: null_mut(), tgt: obj, visit: Some(hv_cli_inrel_visit) },
+        err: 0,
+        ms,
+        relset: null_mut(),
+        rel: s.rel,
+        memorel_stw: s.memorel_stw,
+        has_unsafe: false,
+    };
+    let ok = {
+        let _world = StopWorld::new();
+        // Not a stop-the-world node set: it must hold the temporary
+        // relation objects of non-memoized relators.
+        crva.relset = hv_mutnodeset_new(s.hv);
+        !crva.relset.is_null()
+            && (|| {
+                let Some(edges) = crate::nodegraph::region(s.rg, obj) else { return false };
+                for e in edges {
+                    if e.tgt == py::Py_None() {
+                        continue;
+                    }
+                    crva.hr.src = e.tgt;
+                    let xt = hv_extra_type(s.hv, py::Py_TYPE(e.tgt));
+                    if xt == &raw mut xt_error {
+                        return false;
+                    }
+                    let relate = (*xt).xt_relate.expect("ExtraType without xt_relate");
+                    if relate(xt, &mut crva.hr) == -1 || crva.err != 0 {
+                        return false;
+                    }
+                }
+                true
+            })()
+    };
+    let result = if ok && NyNodeSet_be_immutable(&mut crva.relset) != -1 {
+        if crva.has_unsafe {
+            hv_cli_inrel_memoized_kind(ms, self_, crva.relset.cast())
+        } else {
+            inrel_fast_memoized_kind(self_, crva.relset.cast())
+        }
+    } else {
+        null_mut()
+    };
+    py::Py_XDECREF(crva.relset.cast());
+    result
+}
+
+unsafe extern "C" fn hv_cli_inrel_le(_self: *mut PyObject, a: *mut PyObject, b: *mut PyObject) -> c_int {
+    py::PyObject_RichCompareBool(a, b, py::Py_LE)
+}
+
+static mut HV_CLI_INREL_DEF: NyObjectClassifierDef = classifier_def(
+    c"hv_cli_rcs", // sic: the C version has the same name
+    c"classifier returning ...",
+    classify_fn!(hv_cli_inrel_classify, InRelObject),
+    Some(classify_fn!(hv_cli_inrel_memoized_kind, InRelObject)),
+    Some(hv_cli_inrel_le),
+);

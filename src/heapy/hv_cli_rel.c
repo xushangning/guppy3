@@ -480,7 +480,7 @@ hv_cli_inrel_le(PyObject *self, PyObject *a, PyObject *b)
 }
 
 
-NyObjectClassifierDef hv_cli_inrel_def = {  /* used by rust/src/relation.rs */
+NyObjectClassifierDef hv_cli_inrel_def = {  /* used by the C hv_cli_inrel */
     0,
     sizeof(NyObjectClassifierDef),
     "hv_cli_rcs",

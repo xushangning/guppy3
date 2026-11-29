@@ -1,6 +1,16 @@
 //! ObjectClassifier: the objects the `HV.cli_*` factory methods return
 //! (src/heapy/classifier.c). Each kind of classifier implements
-//! [`Classify`]; ObjectClassifier wraps one for Python.
+//! [`Classify`] in a submodule, whose `new` the HeapView method calls;
+//! ObjectClassifier wraps it for Python.
+
+pub mod and;
+pub mod dictof;
+pub mod findex;
+pub mod inrel;
+pub mod prod;
+pub mod rcs;
+pub mod simple;
+pub mod user;
 
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -8,8 +18,10 @@ use pyo3::types::{PyDict, PyList};
 use pyo3::{PyTraverseError, PyVisit};
 
 use crate::gil::GilCell;
+use crate::heapview::HeapView;
 use crate::iterate::{for_each_item, materialize_ordered};
 use crate::nodegraph::NodeGraph;
+use crate::sets::NodeSet;
 use crate::visit::CONTINUE;
 
 /// A way of classifying objects into kinds.
@@ -215,4 +227,16 @@ impl ObjectClassifier {
 /// The ObjectClassifier `obj`, or the TypeError `msg`.
 pub fn expect_classifier<'py>(obj: &Bound<'py, PyAny>, msg: &str) -> PyResult<Bound<'py, ObjectClassifier>> {
     obj.cast::<ObjectClassifier>().cloned().map_err(|_| PyTypeError::new_err(msg.to_owned()))
+}
+
+// ---- helpers for the classifiers ------------------------------------------------
+
+/// A new mutable node set hidden from the HeapView (hv_mutnodeset_new).
+pub fn hv_nodeset<'py>(py: Python<'py>, hv: &Py<HeapView>) -> PyResult<NodeSet<'py>> {
+    hv.get().new_nodeset(py)
+}
+
+/// `a <= b` by Python comparison, the order of most classifiers' kinds.
+pub fn rich_le(a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>) -> PyResult<bool> {
+    a.le(b)
 }

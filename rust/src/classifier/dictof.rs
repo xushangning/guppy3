@@ -5,7 +5,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
-use crate::classifier::{Classify, ObjectClassifier};
+use super::{Classify, ObjectClassifier};
 use crate::ffi::_PyObject_GetDictPtr;
 use crate::heapview::HeapView;
 use crate::nodegraph::NodeGraph;

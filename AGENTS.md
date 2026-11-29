@@ -17,8 +17,9 @@ subinterpreter raises ImportError (the C module allowed it).
 | `rust/src/lib.rs`, `module.rs` | The `#[pymodule]`, module functions, module init |
 | `rust/src/heapview.rs` | HeapView: per-type rules (sizing, traversal, hiding, relating) and the heap walks |
 | `rust/src/nodegraph.rs` | NodeGraph and its iterator |
-| `rust/src/classifier.rs` | ObjectClassifier and the `Classify` trait |
-| `rust/src/hv_cli.rs`, `cli_*.rs`, `relation.rs` | The classifiers (`HV.cli_*`), Relation |
+| `rust/src/classifier.rs` | ObjectClassifier, the `Classify` trait and helpers shared by the classifiers |
+| `rust/src/classifier/*.rs` | One module per kind of classifier (`HV.cli_*`): `simple` (none, type, id, idset, indisize), `and`, `dictof`, `findex`, `inrel`, `prod`, `rcs`, `user`; each exposes a `new` |
+| `rust/src/relation.rs` | Relation |
 | `rust/src/horizon.rs` | Horizon and its PyRefTracer callback |
 | `rust/src/rootstate.rs`, `internals.rs` | RootState: interpreter and thread states, via CPython internals |
 | `rust/src/stdtypes.rs` | Heap definitions (traverse/relate) of builtin types |
@@ -58,7 +59,7 @@ python -c 'from guppy import hpy, heapy; hpy().test(); heapy.heapyc.xmemstats()'
 - **Mutable fields go in a `GilCell`** (`gil.rs`), a `RefCell` keyed on the GIL token. Classes are `frozen`, so reentrant calls never fail pyo3's borrow check. Keep borrows short: don't call Python code or drop references while one is held.
 - **`__traverse__` must not hold a borrow while visiting.** A heap walk's visitor can reenter the object being traversed. Copy the pointers out and use `gil::visit_ptrs`.
 - **Walks are closures.** `visit::with_visitor` turns a closure into a C `visitproc` (errors and panics come back as Rust values). `HeapView::traverse`, `NodeSet::for_each` and `iterate::for_each_item` build on it. Return `CONTINUE` / `BREAK` / `Err`.
-- **Classifiers** implement `classifier::Classify` and are wrapped with `ObjectClassifier::new`. Kinds are memoized in the caller's dicts (`util::memo_kind`) so they compare by identity.
+- **Classifiers** live in `classifier/`, one module each: a private struct implementing `classifier::Classify` and a `new` that wraps it with `ObjectClassifier::new`, called by the matching HeapView method. Kinds are memoized in the caller's dicts (`util::memo_kind`) so they compare by identity.
 - **`unsafe` stays at the C boundaries:** CPython internals (`rootstate.rs`, `stdtypes.rs`, `internals.rs`), the heap-definition hooks (`NyHeapDef`, `NyHeapTraverse`, `NyHeapRelate`, shared with setsc and other extensions), setsc's exports and NodeTuple. Each `unsafe` block gets a `// SAFETY:` comment. C-ABI callbacks wrap their body in `guard::ffi_guard` so a panic becomes a `SystemError` instead of unwinding into C.
 - **CPython internals:** `ffi` has the structs bindgen generated; interpreter-state offsets are corrected with `_PyRuntime.debug_offsets` (`internals.rs`). A `static inline` CPython helper can be added to the `allowlist_function` list in `build.rs`; bindgen's `wrap_static_fns` then generates a callable wrapper.
 - **Don't edit `src/`.** It is upstream's code: bindgen reads `heapdef.h`, `stdtypes.h` and `sets/nodeset.h` from it, and setsc is built from it.

@@ -906,7 +906,7 @@ impl HeapView {
         classifiers: &Bound<'py, PyTuple>,
         memo: &Bound<'py, PyDict>,
     ) -> PyResult<Bound<'py, ObjectClassifier>> {
-        crate::cli_and::new(slf, classifiers, memo)
+        crate::classifier::and::new(slf, classifiers, memo)
     }
 
     #[pyo3(signature = (owners, ownerclassifier, notdictkind, notownedkind, /), text_signature = None)]
@@ -918,7 +918,7 @@ impl HeapView {
         notdictkind: &Bound<'py, PyAny>,
         notownedkind: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, ObjectClassifier>> {
-        crate::cli_dictof::new(slf, owners, ownerclassifier, notdictkind, notownedkind)
+        crate::classifier::dictof::new(slf, owners, ownerclassifier, notdictkind, notownedkind)
     }
 
     #[pyo3(signature = (alts, memo, /), text_signature = None)]
@@ -928,25 +928,25 @@ impl HeapView {
         alts: &Bound<'py, PyTuple>,
         memo: &Bound<'py, PyDict>,
     ) -> PyResult<Bound<'py, ObjectClassifier>> {
-        crate::cli_findex::new(slf, alts, memo)
+        crate::classifier::findex::new(slf, alts, memo)
     }
 
     #[pyo3(signature = (*_args), text_signature = None)]
     #[doc = "HV.cli_id() -> ObjectClassifier\n\nReturn a classifier that classifies by identity.\n\nThe classification of an object is the object itself."]
     fn cli_id<'py>(slf: &Bound<'py, Self>, _args: &Bound<'py, PyTuple>) -> PyResult<Bound<'py, ObjectClassifier>> {
-        crate::hv_cli::new_id(slf)
+        crate::classifier::simple::new_id(slf)
     }
 
     #[pyo3(signature = (*_args), text_signature = None)]
     #[doc = "HV.cli_idset() -> ObjectClassifier\n\nReturn a classifier that classifies by set of identity.\n\nThe classification of an object is a singleton immnodeset containing the object itself."]
     fn cli_idset<'py>(slf: &Bound<'py, Self>, _args: &Bound<'py, PyTuple>) -> PyResult<Bound<'py, ObjectClassifier>> {
-        crate::hv_cli::new_idset(slf)
+        crate::classifier::simple::new_idset(slf)
     }
 
     #[pyo3(signature = (memo, /), text_signature = None)]
     #[doc = "HV.cli_indisize(memo) -> ObjectClassifier\n\nReturn a classifier that classifies by \"individual size\".\n\nThe classification of each object is an int, containing the\nobject's individual memory size. The argument is:\n\n    memo        A dict used to memoize the classification objects."]
     fn cli_indisize<'py>(slf: &Bound<'py, Self>, memo: &Bound<'py, PyDict>) -> PyResult<Bound<'py, ObjectClassifier>> {
-        crate::hv_cli::new_indisize(slf, memo)
+        crate::classifier::simple::new_indisize(slf, memo)
     }
 
     #[pyo3(signature = (referrers, memokind, memorel, memorel_stw, /), text_signature = None)]
@@ -958,19 +958,19 @@ impl HeapView {
         memorel: &Bound<'py, PyDict>,
         memorel_stw: &Bound<'py, PyDict>,
     ) -> PyResult<Bound<'py, ObjectClassifier>> {
-        crate::relation::new_inrel(slf, referrers, memokind, memorel, memorel_stw)
+        crate::classifier::inrel::new(slf, referrers, memokind, memorel, memorel_stw)
     }
 
     #[pyo3(text_signature = "($self, /)")]
     #[doc = "HV.cli_none() -> ObjectClassifier\n\nReturn a classifier that classifies all objects the same.\n\nThe classification of each object is None."]
     fn cli_none<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, ObjectClassifier>> {
-        crate::hv_cli::new_none(slf)
+        crate::classifier::simple::new_none(slf)
     }
 
     #[pyo3(signature = (memo, /), text_signature = None)]
     #[doc = "HV.cli_prod(memo) -> ObjectClassifier\n\nReturn a classifier that classifes by \"producer\".\n\nThe classification of an object is the file name and line number\nin which the object is produced (allocated).\n\n    memo        A dict object used to\n                memoize the classification sets.\n"]
     fn cli_prod<'py>(slf: &Bound<'py, Self>, memo: &Bound<'py, PyDict>) -> PyResult<Bound<'py, ObjectClassifier>> {
-        crate::cli_prod::new(slf, memo)
+        crate::classifier::prod::new(slf, memo)
     }
 
     #[pyo3(signature = (referrers, classifier, memo, /), text_signature = None)]
@@ -981,13 +981,13 @@ impl HeapView {
         classifier: &Bound<'py, ObjectClassifier>,
         memo: &Bound<'py, PyDict>,
     ) -> PyResult<Bound<'py, ObjectClassifier>> {
-        crate::cli_rcs::new(slf, referrers, classifier, memo)
+        crate::classifier::rcs::new(slf, referrers, classifier, memo)
     }
 
     #[pyo3(text_signature = "($self, /)")]
     #[doc = "HV.cli_type() -> ObjectClassifier\n\nReturn a classifier that classifies by type.\n\nThe classification of each object is the type, as given by its\nC-level member 'ob_type'. (This is the same as the type returned\nby the Python-level builtin 'type'.)"]
     fn cli_type<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, ObjectClassifier>> {
-        crate::hv_cli::new_type(slf)
+        crate::classifier::simple::new_type(slf)
     }
 
     #[pyo3(signature = (cond_cli, cond_kind, classify, memoized_kind), text_signature = None)]
@@ -1000,7 +1000,7 @@ impl HeapView {
         classify: &Bound<'py, PyAny>,
         memoized_kind: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, ObjectClassifier>> {
-        crate::cli_user::new(slf.py(), cond_cli, cond_kind, classify, memoized_kind)
+        crate::classifier::user::new(slf.py(), cond_cli, cond_kind, classify, memoized_kind)
     }
 
     // ---- types ----
@@ -1187,7 +1187,7 @@ impl HeapView {
     #[pyo3(signature = (owners, /), text_signature = None)]
     #[doc = "HV.update_dictowners(owners:NodeGraph)\n\nUpdate owners with ownership edges.\n\nThe dict owners graph will be updated with an edge from each dict\nobject in the heap, to either its owner or to None."]
     fn update_dictowners(slf: &Bound<'_, Self>, owners: &Bound<'_, NodeGraph>) -> PyResult<()> {
-        crate::cli_dictof::dictof_update(slf, owners.get())
+        crate::classifier::dictof::dictof_update(slf, owners.get())
     }
 
     #[pyo3(signature = (X, Y, /), text_signature = None)]

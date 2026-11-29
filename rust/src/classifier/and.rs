@@ -5,7 +5,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
-use crate::classifier::{expect_classifier, Classify, ObjectClassifier};
+use super::{expect_classifier, Classify, ObjectClassifier};
 use crate::heapview::HeapView;
 use crate::nodetuple::nodetuple_new;
 use crate::util::memo_kind;

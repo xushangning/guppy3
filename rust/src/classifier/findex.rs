@@ -5,9 +5,8 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
-use crate::classifier::{Classify, Cmp, ObjectClassifier};
+use super::{rich_le, Classify, Cmp, ObjectClassifier};
 use crate::heapview::HeapView;
-use crate::hv_cli::rich_le;
 use crate::util::memo_kind;
 
 struct Alt {

@@ -16,15 +16,8 @@ mod stdtypes;
 mod visit;
 
 mod classifier;
-mod cli_and;
-mod cli_dictof;
-mod cli_findex;
-mod cli_prod;
-mod cli_rcs;
-mod cli_user;
 mod heapview;
 mod horizon;
-mod hv_cli;
 mod module;
 mod nodegraph;
 mod nodetuple;

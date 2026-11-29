@@ -1,26 +1,14 @@
-//! Simple classifiers (src/heapy/hv_cli.c, hv_cli_id.c, hv_cli_indisize.c)
-//! and what every `HV.cli_*` constructor shares.
+//! The simple classifiers: none, type, id, idset and indisize
+//! (src/heapy/hv_cli.c, hv_cli_id.c, hv_cli_idset.c, hv_cli_indisize.c).
 
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple, PyType};
 use pyo3::{PyTraverseError, PyVisit};
 
-use crate::classifier::{Classify, ObjectClassifier};
+use super::{rich_le, Classify, ObjectClassifier};
 use crate::heapview::HeapView;
 use crate::sets::NodeSet;
 use crate::util::memo_kind;
-
-// ---- what classifiers need from the HeapView -----------------------------------
-
-/// A new mutable node set hidden from the HeapView (hv_mutnodeset_new).
-pub fn hv_nodeset<'py>(py: Python<'py>, hv: &Py<HeapView>) -> PyResult<NodeSet<'py>> {
-    hv.get().new_nodeset(py)
-}
-
-/// `a <= b` by Python comparison, the order of most classifiers' kinds.
-pub fn rich_le(a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>) -> PyResult<bool> {
-    a.le(b)
-}
 
 /// A classifier whose only data is the HeapView.
 macro_rules! hv_only_traverse {

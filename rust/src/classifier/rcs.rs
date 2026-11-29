@@ -7,9 +7,8 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
-use crate::classifier::{Classify, ObjectClassifier};
+use super::{hv_nodeset, rich_le, Classify, ObjectClassifier};
 use crate::heapview::HeapView;
-use crate::hv_cli::{hv_nodeset, rich_le};
 use crate::iterate::{for_each_item, materialize};
 use crate::nodegraph::NodeGraph;
 use crate::sets::{is_nodeset, NodeSet};

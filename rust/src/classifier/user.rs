@@ -4,7 +4,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use pyo3::{PyTraverseError, PyVisit};
 
-use crate::classifier::{Classify, ObjectClassifier};
+use super::{Classify, ObjectClassifier};
 
 struct CliUser {
     cond_cli: Py<ObjectClassifier>,

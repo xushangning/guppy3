@@ -16,6 +16,7 @@ use crate::gil::GilCell;
 // (attribute name, index, key ...). The C type has an empty docstring.
 #[pyclass(module = "guppy.heapy.heapyc", name = "Relation", frozen, immutable_type)]
 #[allow(clippy::empty_docs)]
+// The exact C docstring (empty); `///` would not preserve it.
 #[doc = ""]
 pub struct Relation {
     // Mutable only for the inrel classifier's reused lookup key.

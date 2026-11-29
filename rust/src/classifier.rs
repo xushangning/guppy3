@@ -86,6 +86,7 @@ impl Cmp {
 }
 
 #[pyclass(module = "guppy.heapy.heapyc", name = "ObjectClassifier", frozen, immutable_type)]
+// The exact C docstring (trailing newline); `///` would not preserve it.
 #[doc = "This is the type of objects created by the hv_cli_* factory methods of\nHeapView objects. See HeapView.__doc__ and the factory methods for the\ndifferent kinds of classifiers that are supported.\n"]
 pub struct ObjectClassifier {
     /// None once cleared by the GC.
@@ -148,13 +149,23 @@ impl ObjectClassifier {
     }
 
     #[pyo3(name = "classify", signature = (object, /), text_signature = "($self, object, /)")]
-    #[doc = "C.classify(object) -> object\n\nReturn the kind of an object.\n\nThe object is classified by C, to get its kind which is then returned."]
+    /// C.classify(object) -> object
+    ///
+    /// Return the kind of an object.
+    ///
+    /// The object is classified by C, to get its kind which is then returned.
     fn py_classify<'py>(&self, object: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
         self.classify(object)
     }
 
     #[pyo3(signature = (iterable, /), text_signature = None)]
-    #[doc = "C.partition(X:iterable) -> dict\n\nReturn a partition of a set of objects.\n\nEach object in X is classified by C to get its kind. The partition\nreturned is a mapping from each different kind to a list containing\nthe objects of that kind."]
+    /// C.partition(X:iterable) -> dict
+    ///
+    /// Return a partition of a set of objects.
+    ///
+    /// Each object in X is classified by C to get its kind. The partition
+    /// returned is a mapping from each different kind to a list containing
+    /// the objects of that kind.
     fn partition<'py>(&self, iterable: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyDict>> {
         let py = iterable.py();
         let map = PyDict::new(py);
@@ -174,7 +185,13 @@ impl ObjectClassifier {
     }
 
     #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
-    #[doc = "C.partition(X:iterable) -> dict\n\nReturn a partition of a set of objects.\n\nEach object in X is classified by C to get its kind. The partition\nreturned is a mapping from each different kind to a list containing\nthe objects of that kind."]
+    /// C.partition(X:iterable) -> dict
+    ///
+    /// Return a partition of a set of objects.
+    ///
+    /// Each object in X is classified by C to get its kind. The partition
+    /// returned is a mapping from each different kind to a list containing
+    /// the objects of that kind.
     fn epartition<'py>(&self, object: &Bound<'py, PyAny>) -> PyResult<Bound<'py, NodeGraph>> {
         let py = object.py();
         let emap = NodeGraph::new_empty(py)?;
@@ -188,6 +205,7 @@ impl ObjectClassifier {
     }
 
     #[pyo3(signature = (iterable, kind, cmp, /), text_signature = None)]
+    // The exact C docstring (trailing newline, trailing spaces); `///` would not preserve it.
     #[doc = "C.select(X:iterable, kind:object, cmp:string) -> list\n\nSelect objects of a particular kind.\n\nEach object in X is classified by C to get its kind and this is\ncompared with the kind argument to determine if the object will\nbe returned in the return list. The cmp argumt tells how the\nkind of the object OK is compared to the kind argument AK \nand can be one of < <= == != > >= .\n\nThe comparison '<=' used depends on the classifier. Not all\nclassifier may have such a comparison available. The common\ncases where it is available are:\n\nFor the type classifier:\n\n    A <= B means A is a subtype of B.\n\nFor the size classifier:\n\n    A <= B means that the size A is less or equal than B.\n\nFor the referenced-by classifier:\n\n    A <= B means that A is a subset of B.\n"]
     fn select<'py>(&self, iterable: &Bound<'py, PyAny>, kind: &Bound<'py, PyAny>, cmp: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyList>> {
         let py = iterable.py();

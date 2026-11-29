@@ -201,6 +201,7 @@ unsafe fn heapdef_array(mut hd: *const NyHeapDef) -> Vec<*const NyHeapDef> {
 // ---- the HeapView class --------------------------------------------------------
 
 #[pyclass(module = "guppy.heapy.heapyc", name = "HeapView", subclass, frozen, immutable_type)]
+// The exact C docstring (trailing newline, trailing spaces); `///` would not preserve it.
 #[doc = "HeapView(root, heapdefs:tuple)\n\nCreate a new HeapView object with arguments:\n\n    root        The initial value of the root member.\n    heapdefs    Definitions of specially treated extension types.\n\nA HeapView object provides methods to get memory related information\nabout the system heap and about individual objects. \n\nIt implements much of the low-level functionality for the Heapy\nsystem. It is intended to provide what can not be done at all or would\nbe much slower if programmed directly in Python. It is not intended to\nbe used directly by a user, but to be wrapped in higher level objects.\n\nSome terms that are referred to in the method descriptions:\n\nVisible objects.\n\nThe HeapView object attempts to restrict its view of the heap to only\nthe 'visible objects'. This is to make it possible to analyse the heap\nvia a Python library that inevitably itself is continually allocating\nand deallocating objects. These should be hidden from the heap view\npresented. This is primarily done via a special tag attribute, see\n'_hiding_tag_' and 'register__hiding_tag__type'. Frames can be hidden\nwith another mechanism, see 'limitframe'. For hiding all objects of a\nspecial type, 'register_hidden_exact_type' may be used. It is also\npossible to use a separate interpreter and hide its root objects, see\n'is_hiding_calling_interpreter'.\n\nClassifiers.\n\nThe methods named cli_* are factory methods that create objects of\ntype ObjectClassifier. The principal difference between classifiers is\nhow a single object is classified. The single-object classification\nfunction is available in classifier objects; it is the classify\nmethod. There are also methods that operate on collections of objects,\nnamely partition and select. These eliminate the per-object\nPython-level function call overhead that would occur if the classify\nmethod were to be called from Python for each object in a collection.\nSee also the ObjectClassifier type.\n\nIndividual size.\n\nThe individual size of an object is its individually allocated memory size. \n\nIt includes:\n\no The basic object size, as can be found out in a standard way.\no The extra memory for variable size objects.\no For GC collected objects, the size of the GC information.\no An alignment to the next highest multiple of a pointer size.\no The size of any other memory allocated that belongs to the object.\n\nSome types of objects have extra memory allocated that can not be\naccounted for in the standard way. This memory should nevertheless be\nincluded in the individual size. To determine the size of these\nobjects, special functions are needed. These are defined for standard\nbuiltin types, such as lists and dicts. Other types should be defined\nvia the heapdefs argument to the HeapView constructor.\n\nThe individual size does not include:\n\no Subobjects that are accounted for separately.\no Overhead for the memory allocation system. This varies depending\n  on the kind of memory allocator, the requested size, etc.\n"]
 pub struct HeapView {
     root: GilCell<Option<Py<PyAny>>>,
@@ -824,6 +825,7 @@ impl HeapView {
     // ---- attributes ----
 
     #[getter(_hiding_tag_)]
+    // The exact C docstring (trailing newline); `///` would not preserve it.
     #[doc = "HV._hiding_tag_\n\nThe hiding tag defining what objects are hidden from the view defined\nby HV. Objects that contain a _hiding_tag_ object which is identical\nto HV._hiding_tag_, will be hidden from view, in the following cases:\n\no The object is of a type that has been registered for hiding\n    via _hiding_tag, or is of a subtype of such a type.\n\no The object is of instance type. Such an object will be checked\n    for a _hiding_tag_ item in its __dict__.\n"]
     fn get_hiding_tag(&self, py: Python<'_>) -> Py<PyAny> {
         self.hiding_tag.get_ref(py).unwrap_or_else(|| py.None())
@@ -840,7 +842,16 @@ impl HeapView {
     }
 
     #[getter(is_hiding_calling_interpreter)]
-    #[doc = "HV.is_hiding_calling_interpreter : boolean kind\n\nIf True, the data of the interpreter using the HV will be hidden from\nthe heap view as seen from RootState.\n\nThis is used when multiple Python interpreters are used. One\ninterpreter will be monitoring the operation of the other\ninterpreter(s). It would set is_hiding_calling_interpreter to True in\nthe HV it is using. Its own data will then be hidden from view, making\nmemory leak detection more practical."]
+    /// HV.is_hiding_calling_interpreter : boolean kind
+    ///
+    /// If True, the data of the interpreter using the HV will be hidden from
+    /// the heap view as seen from RootState.
+    ///
+    /// This is used when multiple Python interpreters are used. One
+    /// interpreter will be monitoring the operation of the other
+    /// interpreter(s). It would set is_hiding_calling_interpreter to True in
+    /// the HV it is using. Its own data will then be hidden from view, making
+    /// memory leak detection more practical.
     fn get_is_hiding_calling_interpreter(&self, py: Python<'_>) -> u8 {
         *self.is_hiding_calling_interpreter.borrow(py)
     }
@@ -851,7 +862,15 @@ impl HeapView {
     }
 
     #[getter(root)]
-    #[doc = "HV.root\n\nAn object that is used as the starting point when traversing the\nheap. It is normally set to the special RootState object, which has\nspecial functionality for finding the objects in the internals of the\nPython interpreter structures. It can be set to any other object,\nespecially for test purposes.\n\nSee also: RootState"]
+    /// HV.root
+    ///
+    /// An object that is used as the starting point when traversing the
+    /// heap. It is normally set to the special RootState object, which has
+    /// special functionality for finding the objects in the internals of the
+    /// Python interpreter structures. It can be set to any other object,
+    /// especially for test purposes.
+    ///
+    /// See also: RootState
     fn get_root(&self, py: Python<'_>) -> Py<PyAny> {
         self.root.get_ref(py).unwrap_or_else(|| py.None())
     }
@@ -867,13 +886,26 @@ impl HeapView {
     }
 
     #[getter(static_types)]
-    #[doc = "HV.static_types : NodeSet, read only\n\nThe 'static types' that have been found.\n\nThe static types are the type objects that are not heap allocated, but\nare defined directly in C code. HeapView searches for these among all\nreachable objects (at a suitable time or as needed)."]
+    /// HV.static_types : NodeSet, read only
+    ///
+    /// The 'static types' that have been found.
+    ///
+    /// The static types are the type objects that are not heap allocated, but
+    /// are defined directly in C code. HeapView searches for these among all
+    /// reachable objects (at a suitable time or as needed).
     fn get_static_types(&self, py: Python<'_>) -> Py<PyAny> {
         self.static_types.clone_ref(py)
     }
 
     #[getter(limitframe)]
-    #[doc = "HV.limitframe : frame | None\n\nThe traversal limiting frame.\n\nIf limitframe is set to a frame object, the frames that are more\nrecently entered than limitframe will be hidden when traversing the\nheap from the root RootState. It will start traversing from limitframe\nrather than from the most recent frame as it would otherwise do."]
+    /// HV.limitframe : frame | None
+    ///
+    /// The traversal limiting frame.
+    ///
+    /// If limitframe is set to a frame object, the frames that are more
+    /// recently entered than limitframe will be hidden when traversing the
+    /// heap from the root RootState. It will start traversing from limitframe
+    /// rather than from the most recent frame as it would otherwise do.
     fn get_limitframe(&self, py: Python<'_>) -> Py<PyAny> {
         self.limitframe.get_ref(py).unwrap_or_else(|| py.None())
     }
@@ -900,6 +932,7 @@ impl HeapView {
     // ---- classifiers ----
 
     #[pyo3(signature = (classifiers, memo, /), text_signature = None)]
+    // The exact C docstring (trailing newline); `///` would not preserve it.
     #[doc = "HV.cli_and(classifiers, memo) -> ObjectClassifier\n\nReturn a classifier that combines the classifications of other classifiers.\n\nThe classification returned from the returned classifier is a tuple containing\nthe classifications from the classifiers in the classifiers argument.\n"]
     fn cli_and<'py>(
         slf: &Bound<'py, Self>,
@@ -910,6 +943,7 @@ impl HeapView {
     }
 
     #[pyo3(signature = (owners, ownerclassifier, notdictkind, notownedkind, /), text_signature = None)]
+    // The exact C docstring (trailing newline, trailing spaces); `///` would not preserve it.
     #[doc = "HV.cli_dictof(owners, ownerclassifier, notdictkind, notownedkind) -> ObjectClassifier\n\nReturn a classifier, that classifies by \"Dict Owner\".\n\nThe classification of an object is the notdictkind,\nunless the object is a dict object.  If the dict is 'owned' by some owner,\nthe classification will be \nthe class (as by the ownerclass argument ) of its owner.\nIf it is not owned, the returned kind will be notowned argument.\nArguments:\n\n    owners      A NodeGraph object used to map each dict object to\n                its owner, or to None if it has no owner. The\n                graph will be automatically updated, from heap\n                information defined by HV, whenever an attempt\n                is made to classify a dict that maps to nothing.\n\n\n    ownerclassifier\n    notdictkind\n    notownedkind\n"]
     fn cli_dictof<'py>(
         slf: &Bound<'py, Self>,
@@ -922,6 +956,7 @@ impl HeapView {
     }
 
     #[pyo3(signature = (alts, memo, /), text_signature = None)]
+    // The exact C docstring (trailing newline); `///` would not preserve it.
     #[doc = "HV.cli_findex(tuple, memo) -> ObjectClassifier\n"]
     fn cli_findex<'py>(
         slf: &Bound<'py, Self>,
@@ -932,24 +967,40 @@ impl HeapView {
     }
 
     #[pyo3(signature = (*_args), text_signature = None)]
-    #[doc = "HV.cli_id() -> ObjectClassifier\n\nReturn a classifier that classifies by identity.\n\nThe classification of an object is the object itself."]
+    /// HV.cli_id() -> ObjectClassifier
+    ///
+    /// Return a classifier that classifies by identity.
+    ///
+    /// The classification of an object is the object itself.
     fn cli_id<'py>(slf: &Bound<'py, Self>, _args: &Bound<'py, PyTuple>) -> PyResult<Bound<'py, ObjectClassifier>> {
         crate::classifier::simple::new_id(slf)
     }
 
     #[pyo3(signature = (*_args), text_signature = None)]
-    #[doc = "HV.cli_idset() -> ObjectClassifier\n\nReturn a classifier that classifies by set of identity.\n\nThe classification of an object is a singleton immnodeset containing the object itself."]
+    /// HV.cli_idset() -> ObjectClassifier
+    ///
+    /// Return a classifier that classifies by set of identity.
+    ///
+    /// The classification of an object is a singleton immnodeset containing the object itself.
     fn cli_idset<'py>(slf: &Bound<'py, Self>, _args: &Bound<'py, PyTuple>) -> PyResult<Bound<'py, ObjectClassifier>> {
         crate::classifier::simple::new_idset(slf)
     }
 
     #[pyo3(signature = (memo, /), text_signature = None)]
-    #[doc = "HV.cli_indisize(memo) -> ObjectClassifier\n\nReturn a classifier that classifies by \"individual size\".\n\nThe classification of each object is an int, containing the\nobject's individual memory size. The argument is:\n\n    memo        A dict used to memoize the classification objects."]
+    /// HV.cli_indisize(memo) -> ObjectClassifier
+    ///
+    /// Return a classifier that classifies by "individual size".
+    ///
+    /// The classification of each object is an int, containing the
+    /// object's individual memory size. The argument is:
+    ///
+    ///     memo        A dict used to memoize the classification objects.
     fn cli_indisize<'py>(slf: &Bound<'py, Self>, memo: &Bound<'py, PyDict>) -> PyResult<Bound<'py, ObjectClassifier>> {
         crate::classifier::simple::new_indisize(slf, memo)
     }
 
     #[pyo3(signature = (referrers, memokind, memorel, memorel_stw, /), text_signature = None)]
+    // The exact C docstring (trailing newline); `///` would not preserve it.
     #[doc = "HV.cli_inrel(referrers, memo) -> ObjectClassifier\n\nReturn a classifier that classifes by \"incoming relations\".\n\nThe classification of an object is the set of incoming relations.\n\n    referrers   A NodeGraph object used to\n                map each object to its referrers.\n\n    memo        A dict object used to\n                memoize the classification sets.\n"]
     fn cli_inrel<'py>(
         slf: &Bound<'py, Self>,
@@ -962,18 +1013,24 @@ impl HeapView {
     }
 
     #[pyo3(text_signature = "($self, /)")]
-    #[doc = "HV.cli_none() -> ObjectClassifier\n\nReturn a classifier that classifies all objects the same.\n\nThe classification of each object is None."]
+    /// HV.cli_none() -> ObjectClassifier
+    ///
+    /// Return a classifier that classifies all objects the same.
+    ///
+    /// The classification of each object is None.
     fn cli_none<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, ObjectClassifier>> {
         crate::classifier::simple::new_none(slf)
     }
 
     #[pyo3(signature = (memo, /), text_signature = None)]
+    // The exact C docstring (trailing newline); `///` would not preserve it.
     #[doc = "HV.cli_prod(memo) -> ObjectClassifier\n\nReturn a classifier that classifes by \"producer\".\n\nThe classification of an object is the file name and line number\nin which the object is produced (allocated).\n\n    memo        A dict object used to\n                memoize the classification sets.\n"]
     fn cli_prod<'py>(slf: &Bound<'py, Self>, memo: &Bound<'py, PyDict>) -> PyResult<Bound<'py, ObjectClassifier>> {
         crate::classifier::prod::new(slf, memo)
     }
 
     #[pyo3(signature = (referrers, classifier, memo, /), text_signature = None)]
+    // The exact C docstring (trailing newline); `///` would not preserve it.
     #[doc = "HV.cli_rcs(referrers, classifier, memo) -> ObjectClassifier\n\nReturn a classifier that classifies by \"Referrer Classification Set\".\n\nThe classification of an object is the classifications of its\nreferrers, collected in an immutable NodeSet object. Arguments:\n\n    referrers   A NodeGraph object used to\n                map each object to its referrers.\n\n    classifier  A ObjectClassifier object used to\n                classify each referrer.\n\n    memo        A dict object used to\n                memoize the classification sets.\n"]
     fn cli_rcs<'py>(
         slf: &Bound<'py, Self>,
@@ -985,13 +1042,20 @@ impl HeapView {
     }
 
     #[pyo3(text_signature = "($self, /)")]
-    #[doc = "HV.cli_type() -> ObjectClassifier\n\nReturn a classifier that classifies by type.\n\nThe classification of each object is the type, as given by its\nC-level member 'ob_type'. (This is the same as the type returned\nby the Python-level builtin 'type'.)"]
+    /// HV.cli_type() -> ObjectClassifier
+    ///
+    /// Return a classifier that classifies by type.
+    ///
+    /// The classification of each object is the type, as given by its
+    /// C-level member 'ob_type'. (This is the same as the type returned
+    /// by the Python-level builtin 'type'.)
     fn cli_type<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, ObjectClassifier>> {
         crate::classifier::simple::new_type(slf)
     }
 
     #[pyo3(signature = (cond_cli, cond_kind, classify, memoized_kind), text_signature = None)]
     #[allow(clippy::empty_docs)] // as the C docstring
+    // The exact C docstring (empty); `///` would not preserve it.
     #[doc = "\n"]
     fn cli_user_defined<'py>(
         slf: &Bound<'py, Self>,
@@ -1006,7 +1070,9 @@ impl HeapView {
     // ---- types ----
 
     #[pyo3(signature = (weakref, /), text_signature = "($self, object, /)")]
-    #[doc = "HV.delete_extra_type(weakref)\n\nDelete extra type information. For internal use as a weak-ref callback."]
+    /// HV.delete_extra_type(weakref)
+    ///
+    /// Delete extra type information. For internal use as a weak-ref callback.
     fn delete_extra_type(&self, weakref: &Bound<'_, PyAny>) -> PyResult<()> {
         let py = weakref.py();
         // SAFETY: type checks of a live object.
@@ -1029,7 +1095,12 @@ impl HeapView {
     }
 
     #[pyo3(name = "register__hiding_tag__type", signature = (r#type), text_signature = None)]
-    #[doc = "HV.register__hiding_tag__type(type)\n\nRegister a type of objects that may be hidden from the heap view\ndefined by HV. The type must have a slot named _hiding_tag_. An object\nthat is an instance of the type, or of a subtype, is hidden when its\n_hiding_tag_ is HV._hiding_tag_."]
+    /// HV.register__hiding_tag__type(type)
+    ///
+    /// Register a type of objects that may be hidden from the heap view
+    /// defined by HV. The type must have a slot named _hiding_tag_. An object
+    /// that is an instance of the type, or of a subtype, is hidden when its
+    /// _hiding_tag_ is HV._hiding_tag_.
     fn register_hiding_tag_type(slf: &Bound<'_, Self>, r#type: &Bound<'_, PyType>) -> PyResult<()> {
         let t = r#type.as_type_ptr();
         let offs = member_offset(r#type, "_hiding_tag_")
@@ -1042,7 +1113,13 @@ impl HeapView {
     }
 
     #[pyo3(signature = (r#type), text_signature = None)]
-    #[doc = "HV.register_hidden_exact_type(type)\n\nRegister a type of objects that should be hidden from the heap view\ndefined by HV. Objects of the exact type registered -- not including\nsubtypes -- will be hidden.\n\nSee also: register__hiding_tag__type."]
+    /// HV.register_hidden_exact_type(type)
+    ///
+    /// Register a type of objects that should be hidden from the heap view
+    /// defined by HV. Objects of the exact type registered -- not including
+    /// subtypes -- will be hidden.
+    ///
+    /// See also: register__hiding_tag__type.
     fn register_hidden_exact_type(slf: &Bound<'_, Self>, r#type: &Bound<'_, PyType>) -> PyResult<()> {
         let t = r#type.as_type_ptr();
         if Self::xt(slf, t)?.hiding != Hiding::Visible {
@@ -1055,13 +1132,19 @@ impl HeapView {
     // ---- sizes and relations ----
 
     #[pyo3(name = "heap", text_signature = "($self, /)")]
-    #[doc = "HV.heap() -> NodeSet\n\nReturn a set containing all 'visible objects' in the heap view\ndefined by HV. See also HeapView.__doc__."]
+    /// HV.heap() -> NodeSet
+    ///
+    /// Return a set containing all 'visible objects' in the heap view
+    /// defined by HV. See also HeapView.__doc__.
     fn py_heap<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
         Ok(Self::heap(slf)?.into_any())
     }
 
     #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
-    #[doc = "HV.indisize_sum(S:iterable) -> int\n\nReturn the sum of the 'individual size' of the objects in S.\nSee also HeapView.__doc."]
+    /// HV.indisize_sum(S:iterable) -> int
+    ///
+    /// Return the sum of the 'individual size' of the objects in S.
+    /// See also HeapView.__doc.
     fn indisize_sum(slf: &Bound<'_, Self>, object: &Bound<'_, PyAny>) -> PyResult<isize> {
         let mat = materialize(object)?;
         let mut sum: isize = 0;
@@ -1073,7 +1156,9 @@ impl HeapView {
     }
 
     #[pyo3(signature = (src, tgt, /), text_signature = None)]
-    #[doc = "HV.numedges(src, tgt) -> int\n\nReturn the number of edges from src to tgt."]
+    /// HV.numedges(src, tgt) -> int
+    ///
+    /// Return the number of edges from src to tgt.
     fn numedges(slf: &Bound<'_, Self>, src: &Bound<'_, PyAny>, tgt: &Bound<'_, PyAny>) -> PyResult<isize> {
         let mut n = 0;
         Self::traverse(slf, src, |obj| {
@@ -1086,7 +1171,13 @@ impl HeapView {
     }
 
     #[pyo3(signature = (src, tgt), text_signature = None)]
-    #[doc = "HV.relate(src, tgt) -> relation structure\n\nReturn a description of the relation between src and tgt. This is used\nfor descriptions of edges in paths.\n\n[The result is in a special format that I choose to not define here\nsince it is for special low-level use and subject to change.]"]
+    /// HV.relate(src, tgt) -> relation structure
+    ///
+    /// Return a description of the relation between src and tgt. This is used
+    /// for descriptions of edges in paths.
+    ///
+    /// [The result is in a special format that I choose to not define here
+    /// since it is for special low-level use and subject to change.]
     fn relate<'py>(slf: &Bound<'py, Self>, src: &Bound<'py, PyAny>, tgt: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
         let py = slf.py();
         let mut v = RelateVisit {
@@ -1107,7 +1198,11 @@ impl HeapView {
     }
 
     #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
-    #[doc = "HV.relimg(S:iterable) -> NodeSet\n\nReturn the 'relational image of HV wrt S'. That is, the set of nodes\nthat are directly referred to from the nodes in S via the visible heap\nreachability relation as defined by HV."]
+    /// HV.relimg(S:iterable) -> NodeSet
+    ///
+    /// Return the 'relational image of HV wrt S'. That is, the set of nodes
+    /// that are directly referred to from the nodes in S via the visible heap
+    /// reachability relation as defined by HV.
     fn relimg<'py>(slf: &Bound<'py, Self>, object: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
         let py = slf.py();
         let mat = materialize(object)?;
@@ -1123,19 +1218,43 @@ impl HeapView {
     // ---- reachability and paths ----
 
     #[pyo3(signature = (start, avoid), text_signature = None)]
-    #[doc = "HV.reachable(X:NodeSet, Y:NodeSet) -> NodeSet\n\nReturn the set of objects reached via a path in the visible heap as\ndefined by HV, from some object in X, avoiding any object in Y."]
+    /// HV.reachable(X:NodeSet, Y:NodeSet) -> NodeSet
+    ///
+    /// Return the set of objects reached via a path in the visible heap as
+    /// defined by HV, from some object in X, avoiding any object in Y.
     fn reachable<'py>(slf: &Bound<'py, Self>, start: &Bound<'py, PyAny>, avoid: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
         Self::reach(slf, start, avoid, false)
     }
 
     #[pyo3(signature = (start, avoid), text_signature = None)]
-    #[doc = "HV.reachable_x(X:NodeSet, Y:NodeSet) -> NodeSet\n\nReturn the set of objects reached via a path in the visible heap as\ndefined by HV, from some object in X, avoiding any object in Y except\nat the end of the path."]
+    /// HV.reachable_x(X:NodeSet, Y:NodeSet) -> NodeSet
+    ///
+    /// Return the set of objects reached via a path in the visible heap as
+    /// defined by HV, from some object in X, avoiding any object in Y except
+    /// at the end of the path.
     fn reachable_x<'py>(slf: &Bound<'py, Self>, start: &Bound<'py, PyAny>, avoid: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
         Self::reach(slf, start, avoid, true)
     }
 
     #[pyo3(signature = (G, U, S, AvoidEdges = None, find_one = 0), text_signature = None)]
-    #[doc = "HV.shpathstep(G:NodeGraph, U:NodeSet, S:NodeSet\n              [,AvoidEdges:NodeGraph [,find_one:bool]]) -> NodeSet\n\nThis method implements one step of a shortest path algorithm.\nThe arguments are:\n\n    G           Updated by the method, with the edges from nodes in the\n                source set to the new nodes visited.\n    U           The source set for this step.\n    S           The set of already visited nodes.\n    AvoidEdges  Edges to avoid.\n    find_one    If True, at most one edge will be found from each node\n                in the source set. Normally, all edges will be found.\n\nReturn value:   The new nodes visited. This may be used for the\n                U argument the next time the method is called.\n\nSee also: shpgraph_algorithm in Path.py."]
+    /// HV.shpathstep(G:NodeGraph, U:NodeSet, S:NodeSet
+    ///               [,AvoidEdges:NodeGraph [,find_one:bool]]) -> NodeSet
+    ///
+    /// This method implements one step of a shortest path algorithm.
+    /// The arguments are:
+    ///
+    ///     G           Updated by the method, with the edges from nodes in the
+    ///                 source set to the new nodes visited.
+    ///     U           The source set for this step.
+    ///     S           The set of already visited nodes.
+    ///     AvoidEdges  Edges to avoid.
+    ///     find_one    If True, at most one edge will be found from each node
+    ///                 in the source set. Normally, all edges will be found.
+    ///
+    /// Return value:   The new nodes visited. This may be used for the
+    ///                 U argument the next time the method is called.
+    ///
+    /// See also: shpgraph_algorithm in Path.py.
     #[allow(non_snake_case)]
     fn shpathstep<'py>(
         slf: &Bound<'py, Self>,
@@ -1185,20 +1304,37 @@ impl HeapView {
     // ---- referrer and owner graphs ----
 
     #[pyo3(signature = (owners, /), text_signature = None)]
-    #[doc = "HV.update_dictowners(owners:NodeGraph)\n\nUpdate owners with ownership edges.\n\nThe dict owners graph will be updated with an edge from each dict\nobject in the heap, to either its owner or to None."]
+    /// HV.update_dictowners(owners:NodeGraph)
+    ///
+    /// Update owners with ownership edges.
+    ///
+    /// The dict owners graph will be updated with an edge from each dict
+    /// object in the heap, to either its owner or to None.
     fn update_dictowners(slf: &Bound<'_, Self>, owners: &Bound<'_, NodeGraph>) -> PyResult<()> {
         crate::classifier::dictof::dictof_update(slf, owners.get())
     }
 
     #[pyo3(signature = (X, Y, /), text_signature = None)]
-    #[doc = "HV.update_referrers(X:NodeGraph, Y:NodeSet)\n\nUpdate referrer graph X for Y.\n\nThe visible heap defined by HV will be traversed from the root of HV\nso that the edges of every path from the root to nodes in Y will be\nrepresented, inverted, in X."]
+    /// HV.update_referrers(X:NodeGraph, Y:NodeSet)
+    ///
+    /// Update referrer graph X for Y.
+    ///
+    /// The visible heap defined by HV will be traversed from the root of HV
+    /// so that the edges of every path from the root to nodes in Y will be
+    /// represented, inverted, in X.
     #[allow(non_snake_case)]
     fn update_referrers(slf: &Bound<'_, Self>, X: &Bound<'_, NodeGraph>, Y: &Bound<'_, PyAny>) -> PyResult<()> {
         Self::referrers_of(slf, X, &nodeset_arg(Y)?)
     }
 
     #[pyo3(signature = (X, /), text_signature = None)]
-    #[doc = "HV.update_referrers_completely(X:nodegraph)\n\nUpdate referrer graph X 'completely'.\n\n[Experimental algorithm that updates X with the referrers to all\nobjects in the heap (of visible nodes as defined in HV). It is not\nnormally used.]"]
+    /// HV.update_referrers_completely(X:nodegraph)
+    ///
+    /// Update referrer graph X 'completely'.
+    ///
+    /// [Experimental algorithm that updates X with the referrers to all
+    /// objects in the heap (of visible nodes as defined in HV). It is not
+    /// normally used.]
     #[allow(non_snake_case)]
     fn update_referrers_completely(slf: &Bound<'_, Self>, X: &Bound<'_, NodeGraph>) -> PyResult<()> {
         let py = slf.py();

@@ -36,6 +36,7 @@ struct Edges {
 }
 
 #[pyclass(module = "guppy.heapy.heapyc", name = "NodeGraph", subclass, frozen, mapping, immutable_type)]
+// The exact C docstring (trailing newline); `///` would not preserve it.
 #[doc = "NodeGraph([iterable [,is_mapping]])\n\nConstruct a new NodeGraph object. The arguments are:\n\n    iterable         An iterable object that will be used to\n                     initialize the new nodegraph. It should yield a\n                     sequence of edges of the form (source, target).\n\n    is_mapping       A boolean which, if True, will cause the nodegraph\n                     to be treated like a 'mapping'. It will then, for the\n                     purpose of indexing, be expected to contain a single\n                     target for each source node.\n\nA NodeGraph object contains pairs of nodes (edges) and can be indexed\non the first node of the pair (the source of an edge) to find all\nsecond nodes of such pairs (the targets of those edges).\n\nNodeGraph objects are used internally in the heapy system, for example\nto record dict ownership and shortest-path graphs.\n\nThey may be used generally for mapping and dict-like purposes, but\ndiffer in the following:\n\no The mapping is based on object identity - no equality or hashing is\n  assumed, so any object can be used as a key. Only the address is used.\n  To distinguish this usage from that of ordinary dicts and sets, such\n  objects are called 'nodes'.\n\no There may be any number of targets associated with each source.\n\no Performance characteristics differ from dicts, in somewhat subtle ways.\n"]
 pub struct NodeGraph {
     edges: GilCell<Edges>,
@@ -205,7 +206,8 @@ impl NodeGraph {
     }
 
     #[getter(_hiding_tag_)]
-    #[doc = "The hiding tag: if it is the the same object as the hiding tag\nof a HeapView object, the nodegraph will be hidden from that view."]
+    /// The hiding tag: if it is the the same object as the hiding tag
+    /// of a HeapView object, the nodegraph will be hidden from that view.
     fn get_hiding_tag(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         self.hiding_tag(py).ok_or_else(|| pyo3::exceptions::PyAttributeError::new_err("_hiding_tag_"))
     }
@@ -221,25 +223,40 @@ impl NodeGraph {
     }
 
     #[getter(is_mapping)]
-    #[doc = "NG.is_mapping : boolean kind, read only\n\nTrue if NG is a 'mapping'. Then, only one edge is allowed for each\nsource; indexing returns the actual target object instead of a tuple\nof targets."]
+    /// NG.is_mapping : boolean kind, read only
+    ///
+    /// True if NG is a 'mapping'. Then, only one edge is allowed for each
+    /// source; indexing returns the actual target object instead of a tuple
+    /// of targets.
     fn get_is_mapping(&self) -> u8 {
         self.is_mapping.into()
     }
 
     #[getter(is_sorted)]
-    #[doc = "NG.is_sorted : boolean kind, read only\n\nTrue if NG is sorted. It will become unsorted after any update. It\nwill need to be sorted to make it possible to find edges\n(implementation uses binary search). Any indexing operation will\nautomatically sort it if it was not already sorted.  The flag is\ncurrently used from Python to see if the nodegraph has been used at\nleast once after update, so that it will not be cleared too early."]
+    /// NG.is_sorted : boolean kind, read only
+    ///
+    /// True if NG is sorted. It will become unsorted after any update. It
+    /// will need to be sorted to make it possible to find edges
+    /// (implementation uses binary search). Any indexing operation will
+    /// automatically sort it if it was not already sorted.  The flag is
+    /// currently used from Python to see if the nodegraph has been used at
+    /// least once after update, so that it will not be cleared too early.
     fn get_is_sorted(&self, py: Python<'_>) -> u8 {
         self.edges.borrow(py).sorted.into()
     }
 
     #[pyo3(name = "add_edge", signature = (source, target, /), text_signature = None)]
-    #[doc = "NG.add_edge(source, target)\n\nAdd to NG, an edge from source to target."]
+    /// NG.add_edge(source, target)
+    ///
+    /// Add to NG, an edge from source to target.
     fn py_add_edge(&self, py: Python<'_>, source: &Bound<'_, PyAny>, target: &Bound<'_, PyAny>) {
         self.add_edge(py, source, target)
     }
 
     #[pyo3(signature = (srcs, tgt, /), text_signature = None)]
-    #[doc = "NG.add_edges_n1(srcs:iterable, tgt)\n\nAdd to NG, for each src in srcs, an edge from src to tgt."]
+    /// NG.add_edges_n1(srcs:iterable, tgt)
+    ///
+    /// Add to NG, for each src in srcs, an edge from src to tgt.
     fn add_edges_n1(&self, srcs: &Bound<'_, PyAny>, tgt: &Bound<'_, PyAny>) -> PyResult<()> {
         let py = srcs.py();
         let mat = materialize_ordered(srcs)?;
@@ -251,25 +268,33 @@ impl NodeGraph {
     }
 
     #[pyo3(text_signature = "($self, /)")]
-    #[doc = "NG.as_flat_list() -> list\n\nReturn the edges of NG in the form [src0, tgt0, src1, tgt1 ...]."]
+    /// NG.as_flat_list() -> list
+    ///
+    /// Return the edges of NG in the form [src0, tgt0, src1, tgt1 ...].
     fn as_flat_list<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
         PyList::new(py, self.snapshot(py).into_iter().flat_map(|(s, t)| [s, t]))
     }
 
     #[pyo3(text_signature = "($self, /)")]
-    #[doc = "NG.clear()\n\nRemove all items from NG."]
+    /// NG.clear()
+    ///
+    /// Remove all items from NG.
     fn clear(&self, py: Python<'_>) {
         self.clear_edges(py)
     }
 
     #[pyo3(text_signature = "($self, /)")]
-    #[doc = "NG.copy() -> NodeGraph\n\nReturn a copy of NG."]
+    /// NG.copy() -> NodeGraph
+    ///
+    /// Return a copy of NG.
     fn copy<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, NodeGraph>> {
         Self::copy_of(slf)
     }
 
     #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
-    #[doc = "NG.domain_covers(X:iterable) -> bool\n\nReturn True if each node in X is the source of some edge in NG, False otherwise."]
+    /// NG.domain_covers(X:iterable) -> bool
+    ///
+    /// Return True if each node in X is the source of some edge in NG, False otherwise.
     fn domain_covers(&self, object: &Bound<'_, PyAny>) -> PyResult<bool> {
         let py = object.py();
         let mat = materialize_ordered(object)?;
@@ -279,7 +304,9 @@ impl NodeGraph {
     }
 
     #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
-    #[doc = "NG.domain_restricted(X:iterable) -> NodeGraph\n\nReturn a new NodeGraph, containing those edges in NG that have source in X."]
+    /// NG.domain_restricted(X:iterable) -> NodeGraph
+    ///
+    /// Return a new NodeGraph, containing those edges in NG that have source in X.
     fn domain_restricted<'py>(slf: &Bound<'py, Self>, object: &Bound<'py, PyAny>) -> PyResult<Bound<'py, NodeGraph>> {
         let py = slf.py();
         let ret = Self::sibling(slf)?;
@@ -294,25 +321,33 @@ impl NodeGraph {
     }
 
     #[pyo3(text_signature = "($self, /)")]
-    #[doc = "NG.get_domain() -> NodeSet\n\nReturn the set of nodes that are the source of some edge in NG."]
+    /// NG.get_domain() -> NodeSet
+    ///
+    /// Return the set of nodes that are the source of some edge in NG.
     fn get_domain<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         Ok(self.edge_ends(py, true)?.into_any())
     }
 
     #[pyo3(text_signature = "($self, /)")]
-    #[doc = "NG.get_range() -> NodeSet\n\nReturn the set of nodes that are the target of some edge in NG."]
+    /// NG.get_range() -> NodeSet
+    ///
+    /// Return the set of nodes that are the target of some edge in NG.
     fn get_range<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         Ok(self.edge_ends(py, false)?.into_any())
     }
 
     #[pyo3(text_signature = "($self, /)")]
-    #[doc = "NG.invert()\n\nInvert the edges of NG."]
+    /// NG.invert()
+    ///
+    /// Invert the edges of NG.
     fn invert(&self, py: Python<'_>) {
         self.invert_edges(py)
     }
 
     #[pyo3(text_signature = "($self, /)")]
-    #[doc = "NG.inverted() -> NodeGraph\n\nReturn a copy of NG with the edges inverted."]
+    /// NG.inverted() -> NodeGraph
+    ///
+    /// Return a copy of NG with the edges inverted.
     fn inverted<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, NodeGraph>> {
         let cp = Self::copy_of(slf)?;
         cp.get().invert_edges(slf.py());
@@ -320,7 +355,10 @@ impl NodeGraph {
     }
 
     #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
-    #[doc = "NG.relimg(X:iterable) -> NodeSet\n\nReturn the relational image of NG wrt X. That is, the set of nodes\nthat are the target of some edge that have its source in X."]
+    /// NG.relimg(X:iterable) -> NodeSet
+    ///
+    /// Return the relational image of NG wrt X. That is, the set of nodes
+    /// that are the target of some edge that have its source in X.
     fn relimg<'py>(&self, object: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
         let py = object.py();
         let mat = materialize_ordered(object)?;
@@ -336,13 +374,19 @@ impl NodeGraph {
     }
 
     #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
-    #[doc = "NG.update(X:iterable)\n\nUpdate NG with the edges from X,\nspecified as pairs of the form (source, target)."]
+    /// NG.update(X:iterable)
+    ///
+    /// Update NG with the edges from X,
+    /// specified as pairs of the form (source, target).
     fn update(&self, object: &Bound<'_, PyAny>) -> PyResult<()> {
         self.update_from(object)
     }
 
     #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
-    #[doc = "NG.updated(X:iterable) -> NodeGraph\n\nReturn a copy of NG updated with the edges from X,\nspecified as pairs of the form (source, target)."]
+    /// NG.updated(X:iterable) -> NodeGraph
+    ///
+    /// Return a copy of NG updated with the edges from X,
+    /// specified as pairs of the form (source, target).
     fn updated<'py>(slf: &Bound<'py, Self>, object: &Bound<'py, PyAny>) -> PyResult<Bound<'py, NodeGraph>> {
         let cp = Self::copy_of(slf)?;
         cp.get().update_from(object)?;

@@ -939,8 +939,15 @@ Delete extra type information. For internal use as a weak-ref callback.");
 
  */
 
-static PyObject *
-hv_delete_extra_type(NyHeapViewObject *hv, PyObject *wr)
+/* hv_delete_extra_type: ported to Rust (rust/src/hv.rs). While NY_RUST_hv_delete_extra_type is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_delete_extra_type_c. */
+#ifdef NY_RUST_hv_delete_extra_type
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(hv_delete_extra_type)(NyHeapViewObject *hv, PyObject *wr)
 {
     PyObject *r = NULL;
     size_t i;
@@ -973,6 +980,7 @@ out:
     Ny_END_CRITICAL_SECTION();
     return r;
 }
+#undef NY_C_NAME
 
 typedef struct {
     NyHeapViewObject *hv;

@@ -61,7 +61,7 @@ NyRelation_SubTypeNew(PyTypeObject *type, int kind, PyObject *relator)
     return (PyObject *)rel;
 }
 
-static NyRelationObject *
+NyRelationObject *
 NyRelation_New(struct HeapycState *ms, int kind, PyObject *relator)
 {
     return (NyRelationObject *)NyRelation_SubTypeNew(ms->Relation_Type, kind, relator);
@@ -207,14 +207,7 @@ PyType_Spec NyRelation_Spec = {
     .slots     = rel_slots,
 };
 
-typedef struct {
-    /* Mimics a tuple - xxx should perhaps make a proper object/use tuple macros?! */
-    NYTUPLELIKE_HEAD
-    NyHeapViewObject *hv;
-    NyNodeGraphObject *rg;
-    NyRelationObject *rel;
-    PyObject *memokind, *memorel, *memorel_stw;
-} InRelObject;
+/* InRelObject: see port.h */
 NYTUPLELIKE_ASSERT(InRelObject, hv);
 
 typedef struct {
@@ -447,7 +440,7 @@ hv_cli_inrel_le(PyObject *self, PyObject *a, PyObject *b)
 }
 
 
-static NyObjectClassifierDef hv_cli_inrel_def = {
+NyObjectClassifierDef hv_cli_inrel_def = {  /* used by rust/src/relation.rs */
     0,
     sizeof(NyObjectClassifierDef),
     "hv_cli_rcs",
@@ -458,8 +451,15 @@ static NyObjectClassifierDef hv_cli_inrel_def = {
 };
 
 
+/* hv_cli_inrel: ported to Rust (rust/src/relation.rs). While NY_RUST_hv_cli_inrel is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_cli_inrel_c. */
+#ifdef NY_RUST_hv_cli_inrel
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 PyObject *
-hv_cli_inrel(NyHeapViewObject *hv, PyObject *args)
+NY_C_NAME(hv_cli_inrel)(NyHeapViewObject *hv, PyObject *args)
 {
     PyObject *r;
     InRelObject *s, tmp;
@@ -490,3 +490,4 @@ err:
     Py_CLEAR(s);
     return NULL;
 }
+#undef NY_C_NAME

@@ -83,25 +83,50 @@ const PORTED: &[&str] = &[
     "rel_new",
     "rel_hash",
     "rel_richcompare",
+    // tier 4
+    "hv_cli_idset",
+    "hv_cli_user_defined",
+    "hv_cli_findex",
+    "hv_cli_rcs",
+    "hv_cli_prod",
+    "hv_cli_inrel",
+    "cli_classify",
+    "cli_partition",
+    "hv_delete_extra_type",
+    "ng_add_edge",
+    "ng_update",
+    "ng_updated",
+    "ng_copy",
+    "ng_iter",
+    "ng_invert",
+    "ng_inverted",
+    "ng_as_flat_list",
+    "ng_domain_restricted",
 ];
 
-fn python_include_dir() -> String {
+/// The target Python's include directory and sys.hexversion (PY_VERSION_HEX,
+/// which bindgen cannot evaluate from the headers).
+fn python_info() -> (String, u64) {
     let python = env::var("PYO3_PYTHON")
         .or_else(|_| env::var("PYTHON_SYS_EXECUTABLE"))
         .unwrap_or_else(|_| "python3".to_string());
     let out = Command::new(&python)
-        .args(["-c", "import sysconfig; print(sysconfig.get_paths()['include'])"])
+        .args(["-c", "import sys, sysconfig; print(sysconfig.get_paths()['include']); print(sys.hexversion)"])
         .output()
         .unwrap_or_else(|e| panic!("could not run {python}: {e}"));
     assert!(out.status.success(), "{python} failed to report its include dir");
-    String::from_utf8(out.stdout).unwrap().trim().to_string()
+    let text = String::from_utf8(out.stdout).unwrap();
+    let mut lines = text.lines();
+    let inc = lines.next().unwrap().trim().to_string();
+    let hex = lines.next().unwrap().trim().parse().unwrap();
+    (inc, hex)
 }
 
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let heapy = manifest.join("../src/heapy");
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
-    let inc = python_include_dir();
+    let (inc, hexversion) = python_info();
     let inc_internal = Path::new(&inc).join("internal");
 
     // --- bindgen -----------------------------------------------------------
@@ -110,9 +135,9 @@ fn main() {
         .clang_arg(format!("-I{inc}"))
         .clang_arg(format!("-I{}", inc_internal.display()))
         // guppy's own API
-        .allowlist_type("Ny.*|ExtraType|HeapycState|NyHeap.*")
+        .allowlist_type("Ny.*|ExtraType|HeapycState|NyHeap.*|InRelObject")
         .allowlist_function("Ny.*|iterable_.*|hv_.*|ng_.*|cli_.*|xt_.*|rootstate_.*|horizon_.*|rel_.*|nodetuple_.*|hp_.*")
-        .allowlist_var("heapyc_def|xt_error|Ny.*_Spec|XT_.*|CLI_.*|NYHR_.*|rm|rm_mutex|tracer_mutex")
+        .allowlist_var("hv_cli_.*_def|heapyc_def|xt_error|Ny.*_Spec|XT_.*|CLI_.*|NYHR_.*|rm|rm_mutex|tracer_mutex")
         // CPython internals heapy reads
         .allowlist_type("_PyLockFlags|_is|_ts|_PyInterpreterFrame|PyCodeObject|PyFrameObject|_PyRuntimeState|PyGC_Head")
         .allowlist_var("_PyRuntime")
@@ -120,11 +145,13 @@ fn main() {
             "PyStackRef_AsPyObjectBorrow|_PyLocals_GetKind|_PyGC_FINALIZED|_PyType_PreHeaderSize\
              |_PyObject_GetDictPtr|_PySys_GetSizeOf|PyMutex_LockFlags|_PyMutex_Unlock\
              |PyUnstable_Object_IsUniquelyReferenced|PyDict_SetDefaultRef|NY_ASSERT_IMMUTABLE_BUILTIN\
-             |PyRefTracer_GetTracer|_PyMutex_Lock|gc_get_objects",
+             |PyRefTracer_GetTracer|_PyMutex_Lock|gc_get_objects\
+             |_PyTraceMalloc_GetTraceback|PyImport_ImportModuleAttrString",
         )
         // One set of core CPython object types: take them from pyo3-ffi.
         .blocklist_type("_object|PyObject|PyVarObject|_typeobject|PyTypeObject|Py_ssize_t|Py_hash_t")
         .raw_line("#[allow(unused_imports)] use pyo3_ffi::{PyObject, PyVarObject, PyTypeObject, Py_ssize_t, Py_hash_t};")
+        .raw_line(format!("pub const PY_VERSION_HEX: ::std::os::raw::c_ulong = {hexversion:#x};"))
         .wrap_static_fns(true)
         .wrap_static_fns_path(out.join("static_wrappers"))
         .derive_default(false)

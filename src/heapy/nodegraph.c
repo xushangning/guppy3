@@ -40,12 +40,7 @@
 
 /* NodeGraphIter objects */
 
-typedef struct {
-    PyObject_HEAD
-    NyNodeGraphObject *nodegraph;
-    Py_ssize_t i;
-    Py_ssize_t oldsize;
-} NyNodeGraphIterObject;
+/* NyNodeGraphIterObject: see port.h */
 
 /* NodeGraphIter methods */
 
@@ -338,8 +333,15 @@ Add to NG, an edge from source to target."
 );
 
 
-static PyObject *
-ng_add_edge(NyNodeGraphObject *ng, PyObject *args)
+/* ng_add_edge: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_add_edge is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_add_edge_c. */
+#ifdef NY_RUST_ng_add_edge
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_add_edge)(NyNodeGraphObject *ng, PyObject *args)
 {
     PyObject *src, *tgt;
     if (!PyArg_ParseTuple(args, "OO:",  &src, &tgt))
@@ -348,6 +350,7 @@ ng_add_edge(NyNodeGraphObject *ng, PyObject *args)
         return NULL;
     Py_RETURN_NONE;
 }
+#undef NY_C_NAME
 
 PyDoc_STRVAR(ng_add_edges_n1_doc,
 "NG.add_edges_n1(srcs:iterable, tgt)\n\
@@ -397,8 +400,15 @@ PyDoc_STRVAR(ng_as_flat_list_doc,
 Return the edges of NG in the form [src0, tgt0, src1, tgt1 ...]."
 );
 
-static PyObject *
-ng_as_flat_list(NyNodeGraphObject *ng, PyObject *arg)
+/* ng_as_flat_list: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_as_flat_list is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_as_flat_list_c. */
+#ifdef NY_RUST_ng_as_flat_list
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_as_flat_list)(NyNodeGraphObject *ng, PyObject *arg)
 {
     PyObject *r = PyList_New(0);
     Py_ssize_t i;
@@ -418,6 +428,7 @@ out:
     Ny_END_CRITICAL_SECTION();
     return r;
 }
+#undef NY_C_NAME
 
 PyDoc_STRVAR(ng_clear_doc,
 "NG.clear()\n\
@@ -493,11 +504,19 @@ PyDoc_STRVAR(ng_copy_doc,
 Return a copy of NG."
 );
 
-static PyObject *
-ng_copy(NyNodeGraphObject *ng, PyObject *notused)
+/* ng_copy: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_copy is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_copy_c. */
+#ifdef NY_RUST_ng_copy
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_copy)(NyNodeGraphObject *ng, PyObject *notused)
 {
     return (PyObject *)NyNodeGraph_Copy(ng);
 }
+#undef NY_C_NAME
 
 
 typedef struct {
@@ -583,8 +602,15 @@ PyDoc_STRVAR(ng_domain_restricted_doc,
 Return a new NodeGraph, containing those edges in NG that have source in X."
 );
 
-static PyObject *
-ng_domain_restricted(NyNodeGraphObject *ng, PyObject *X)
+/* ng_domain_restricted: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_domain_restricted is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_domain_restricted_c. */
+#ifdef NY_RUST_ng_domain_restricted
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_domain_restricted)(NyNodeGraphObject *ng, PyObject *X)
 {
     DRTravArg ta;
     PyObject *mat;
@@ -605,6 +631,7 @@ err:
     Py_CLEAR(mat);
     return (PyObject *)ta.ret;
 }
+#undef NY_C_NAME
 
 
 PyDoc_STRVAR(ng_get_domain_doc,
@@ -700,13 +727,21 @@ PyDoc_STRVAR(ng_invert_doc,
 Invert the edges of NG."
 );
 
-static PyObject *
-ng_invert(NyNodeGraphObject *ng, void *notused)
+/* ng_invert: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_invert is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_invert_c. */
+#ifdef NY_RUST_ng_invert
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_invert)(NyNodeGraphObject *ng, void *notused)
 {
     if (NyNodeGraph_Invert(ng) == -1)
         return NULL;
     Py_RETURN_NONE;
 }
+#undef NY_C_NAME
 
 NyNodeGraphObject *
 NyNodeGraph_Inverted(NyNodeGraphObject *ng)
@@ -727,14 +762,29 @@ PyDoc_STRVAR(ng_inverted_doc,
 Return a copy of NG with the edges inverted."
 );
 
-static PyObject *
-ng_inverted(NyNodeGraphObject *ng, void *notused)
+/* ng_inverted: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_inverted is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_inverted_c. */
+#ifdef NY_RUST_ng_inverted
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_inverted)(NyNodeGraphObject *ng, void *notused)
 {
     return (PyObject *)NyNodeGraph_Inverted(ng);
 }
+#undef NY_C_NAME
 
-static PyObject *
-ng_iter(NyNodeGraphObject *v)
+/* ng_iter: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_iter is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_iter_c. */
+#ifdef NY_RUST_ng_iter
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_iter)(NyNodeGraphObject *v)
 {
     NyNodeGraphIterObject *iter = PyObject_GC_New(NyNodeGraphIterObject, v->ms->NodeGraphIter_Type);
     if (!iter)
@@ -749,6 +799,7 @@ ng_iter(NyNodeGraphObject *v)
     PyObject_GC_Track(iter);
     return (PyObject *)iter;
 }
+#undef NY_C_NAME
 
 int
 NyNodeGraph_Region(NyNodeGraphObject *ng, PyObject *key,
@@ -925,13 +976,21 @@ specified as pairs of the form (source, target)."
 );
 
 
-static PyObject *
-ng_update(NyNodeGraphObject *ng, PyObject *arg)
+/* ng_update: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_update is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_update_c. */
+#ifdef NY_RUST_ng_update
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_update)(NyNodeGraphObject *ng, PyObject *arg)
 {
     if (NyNodeGraph_Update(ng, arg) == -1)
         return NULL;
     Py_RETURN_NONE;
 }
+#undef NY_C_NAME
 
 PyDoc_STRVAR(ng_updated_doc,
 "NG.updated(X:iterable) -> NodeGraph\n\
@@ -940,8 +999,15 @@ Return a copy of NG updated with the edges from X,\n\
 specified as pairs of the form (source, target)."
 );
 
-static PyObject *
-ng_updated(NyNodeGraphObject *ng, PyObject *arg)
+/* ng_updated: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_updated is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_updated_c. */
+#ifdef NY_RUST_ng_updated
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_updated)(NyNodeGraphObject *ng, PyObject *arg)
 {
     ng = NyNodeGraph_Copy(ng);
     if (!ng)
@@ -950,6 +1016,7 @@ ng_updated(NyNodeGraphObject *ng, PyObject *arg)
         Py_CLEAR(ng);
     return (PyObject *)ng;
 }
+#undef NY_C_NAME
 
 static PyMethodDef ng_methods[] = {
     {"add_edge", (PyCFunction)ng_add_edge, METH_VARARGS, ng_add_edge_doc},

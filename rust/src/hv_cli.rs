@@ -220,3 +220,28 @@ pub unsafe extern "C" fn hv_cli_indisize(self_: *mut NyHeapViewObject, args: *mu
     })
 }
 check_sig!(hv_cli_indisize: CliCtor);
+
+// ---- cli_idset ----------------------------------------------------------
+
+unsafe extern "C" fn hv_cli_idset_classify(ms: *mut HeapycState, hv: *mut NyHeapViewObject, arg: *mut PyObject) -> *mut PyObject {
+    NyImmNodeSet_NewSingleton((*(*ms).nodeset_exports).ms, arg, (*hv)._hiding_tag_).cast()
+}
+
+unsafe extern "C" fn hv_cli_idset_le(_self: *mut PyObject, a: *mut PyObject, b: *mut PyObject) -> c_int {
+    py::PyObject_RichCompareBool(a, b, py::Py_LE)
+}
+
+static mut HV_CLI_IDSET_DEF: NyObjectClassifierDef = classifier_def(
+    c"cli_idset",
+    c"classifier returning singleton set containing object itself",
+    classify_fn!(hv_cli_idset_classify, NyHeapViewObject),
+    None,
+    Some(hv_cli_idset_le),
+);
+
+/// `HV.cli_idset()`: classifies by a singleton set of the object.
+#[cfg_attr(ported = "hv_cli_idset", no_mangle)]
+pub unsafe extern "C" fn hv_cli_idset(self_: *mut NyHeapViewObject, _args: *mut PyObject) -> *mut PyObject {
+    ffi_guard(|| unsafe { NyObjectClassifier_New((*self_).ms, self_.cast(), &raw mut HV_CLI_IDSET_DEF) })
+}
+check_sig!(hv_cli_idset: CliCtor);

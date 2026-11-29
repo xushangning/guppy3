@@ -977,3 +977,38 @@ pub unsafe extern "C" fn hv_update_referrers_completely(self_: *mut NyHeapViewOb
     })
 }
 check_sig!(hv_update_referrers_completely: Method);
+
+/// `HV.delete_extra_type(weakref)`: weak-reference callback that drops the
+/// extra type information of a type that is being collected.
+#[cfg_attr(ported = "hv_delete_extra_type", no_mangle)]
+pub unsafe extern "C" fn hv_delete_extra_type(hv: *mut NyHeapViewObject, wr: *mut PyObject) -> *mut PyObject {
+    ffi_guard(|| unsafe {
+        if py::PyWeakref_CheckRef(wr) == 0 && py::PyWeakref_CheckProxy(wr) == 0 {
+            let msg = std::ffi::CString::new(format!(
+                "delete_extra_type: argument must be a weak ref, got '{:.50}'",
+                std::ffi::CStr::from_ptr((*py::Py_TYPE(wr)).tp_name).to_string_lossy()
+            ))
+            .unwrap();
+            py::PyErr_SetString(py::PyExc_TypeError, msg.as_ptr());
+            return null_mut();
+        }
+        for i in 0..(*hv).xt_size {
+            let mut xtp: *mut *mut ExtraType = (*hv).xt_table.add(i);
+            while !(*xtp).is_null() {
+                let xt = *xtp;
+                if (*xt).xt_weak_type == wr {
+                    *xtp = (*xt).xt_next;
+                    py::Py_XDECREF((*xt).xt_weak_type);
+                    (*xt).xt_weak_type = null_mut();
+                    py::PyMem_Free(xt.cast());
+                    return py::Py_NewRef(py::Py_None());
+                }
+                xtp = &raw mut (*xt).xt_next;
+            }
+        }
+        let msg = std::ffi::CString::new(format!("delete_extra_type: reference object {wr:p} not found")).unwrap();
+        py::PyErr_SetString(py::PyExc_ValueError, msg.as_ptr());
+        null_mut()
+    })
+}
+check_sig!(hv_delete_extra_type: Method);

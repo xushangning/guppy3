@@ -36,4 +36,5 @@
 #include <internal/pycore_sysmodule.h>
 #include <internal/pycore_typeobject.h>
 #include <internal/pycore_setobject.h>
+#include <internal/pycore_tracemalloc.h>
 #undef Py_BUILD_CORE

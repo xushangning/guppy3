@@ -7,9 +7,12 @@ use std::ptr::{null, null_mut};
 use pyo3_ffi as py;
 use pyo3_ffi::{PyObject, PyTypeObject, Py_hash_t};
 
+// InRelObject is defined in port.h (shared with the C callbacks).
+const _: () = assert!(std::mem::offset_of!(InRelObject, hv) == TUPLELIKE_ITEMS);
+
 use crate::ffi::*;
 use crate::guard::ffi_guard;
-use crate::util::py_bool;
+use crate::util::{new_ref, py_bool, tuplelike_new, TUPLELIKE_ITEMS};
 
 /// `Relation(kind, relator)`: tp_new.
 #[cfg_attr(ported = "rel_new", no_mangle)]
@@ -84,3 +87,52 @@ pub unsafe extern "C" fn rel_richcompare(v: *mut PyObject, w: *mut PyObject, op:
     })
 }
 check_sig!(rel_richcompare: unsafe extern "C" fn(*mut PyObject, *mut PyObject, c_int) -> *mut PyObject);
+
+/// `HV.cli_inrel(referrers, memokind, memorel, memorel_stw)`: classifier by
+/// incoming relations. Its classify / memoized_kind callbacks are large and
+/// still in C (hv_cli_inrel_def in src/heapy/hv_cli_rel.c).
+#[cfg_attr(ported = "hv_cli_inrel", no_mangle)]
+pub unsafe extern "C" fn hv_cli_inrel(hv: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
+    ffi_guard(|| unsafe {
+        let ms = (*hv).ms;
+        let mut rg: *mut NyNodeGraphObject = null_mut();
+        let mut memokind: *mut PyObject = null_mut();
+        let mut memorel: *mut PyObject = null_mut();
+        let mut memorel_stw: *mut PyObject = null_mut();
+        let dict = &raw mut py::PyDict_Type;
+        if py::PyArg_ParseTuple(
+            args,
+            c"O!O!O!O!:cli_inrel".as_ptr(),
+            (*ms).NodeGraph_Type,
+            &mut rg as *mut _,
+            dict,
+            &mut memokind as *mut _,
+            dict,
+            &mut memorel as *mut _,
+            dict,
+            &mut memorel_stw as *mut _,
+        ) == 0
+        {
+            return null_mut();
+        }
+        let s = tuplelike_new::<InRelObject>();
+        if s.is_null() {
+            return null_mut();
+        }
+        (*s).hv = new_ref(hv);
+        (*s).rg = new_ref(rg);
+        (*s).memokind = py::Py_NewRef(memokind);
+        (*s).memorel = py::Py_NewRef(memorel);
+        (*s).memorel_stw = py::Py_NewRef(memorel_stw);
+        // A relation object reused for lookups; kind and relator change.
+        (*s).rel = NyRelation_New(ms, 1, py::Py_None());
+        let r = if (*s).rel.is_null() {
+            null_mut()
+        } else {
+            NyObjectClassifier_New(ms, s.cast(), &raw mut hv_cli_inrel_def)
+        };
+        py::Py_DECREF(s.cast());
+        r
+    })
+}
+check_sig!(hv_cli_inrel: crate::hv_cli::CliCtor);

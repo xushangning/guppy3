@@ -10,6 +10,7 @@ use pyo3_ffi::PyObject;
 use crate::ffi::*;
 use crate::guard::ffi_guard;
 use crate::hv_cli::{classify, memoized_kind};
+use crate::ffi::PyDict_SetDefaultRef;
 use crate::util::Owned;
 
 type Method = unsafe extern "C" fn(*mut NyObjectClassifierObject, *mut PyObject) -> *mut PyObject;
@@ -144,3 +145,67 @@ pub unsafe extern "C" fn cli_epartition(self_: *mut NyObjectClassifierObject, it
     })
 }
 check_sig!(cli_epartition: Method);
+
+/// `C.classify(obj) -> kind`
+#[cfg_attr(ported = "cli_classify", no_mangle)]
+pub unsafe extern "C" fn cli_classify(self_: *mut NyObjectClassifierObject, object: *mut PyObject) -> *mut PyObject {
+    ffi_guard(|| unsafe { classify(module_state(self_), self_, object) })
+}
+check_sig!(cli_classify: Method);
+
+#[repr(C)]
+struct PartitionArg {
+    cli: *mut NyObjectClassifierObject,
+    ms: *mut HeapycState,
+    map: *mut PyObject,
+}
+
+unsafe extern "C" fn cli_partition_iter(obj: *mut PyObject, ta: *mut PartitionArg) -> c_int {
+    let ta = &*ta;
+    let kind = classify(ta.ms, ta.cli, obj);
+    if kind.is_null() {
+        return -1;
+    }
+    let _kind = Owned(kind);
+    // kind may have a Python-level __hash__ (a metaclass from cli_type), so
+    // this is not NY_ASSERT_IMMUTABLE_BUILTIN territory.
+    let mut list: *mut PyObject = null_mut();
+    if py::PyDict_GetItemRef(ta.map, kind, &mut list) == -1 {
+        return -1;
+    }
+    if list.is_null() {
+        let new_list = Owned(py::PyList_New(0));
+        if new_list.0.is_null() || PyDict_SetDefaultRef(ta.map, kind, new_list.0, &mut list) == -1 {
+            return -1;
+        }
+    }
+    let list = Owned(list);
+    py::PyList_Append(list.0, obj)
+}
+
+/// `C.partition(X) -> dict`: kind -> list of the objects of that kind.
+#[cfg_attr(ported = "cli_partition", no_mangle)]
+pub unsafe extern "C" fn cli_partition(self_: *mut NyObjectClassifierObject, args: *mut PyObject) -> *mut PyObject {
+    ffi_guard(|| unsafe {
+        let ms = module_state(self_);
+        let mut iterable: *mut PyObject = null_mut();
+        if py::PyArg_ParseTuple(args, c"O:partition".as_ptr(), &mut iterable as *mut _) == 0 {
+            return null_mut();
+        }
+        let mat = iterable_materialize_ordered(ms, iterable);
+        if mat.is_null() {
+            return null_mut();
+        }
+        let _mat = Owned(mat);
+        let mut ta = PartitionArg { cli: self_, ms, map: py::PyDict_New() };
+        if ta.map.is_null() {
+            return null_mut();
+        }
+        if iterable_iterate(ms, mat, as_visitproc!(cli_partition_iter, PartitionArg), (&raw mut ta).cast()) == -1 {
+            py::Py_DECREF(ta.map);
+            return null_mut();
+        }
+        ta.map
+    })
+}
+check_sig!(cli_partition: Method);

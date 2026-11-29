@@ -10,6 +10,8 @@ typedef struct NyRelationObject NyRelationObject;
 
 #include <stdbool.h>
 
+#include "classifier.h"
+
 /* Horizon objects and their registry (were private to horizon.c) */
 typedef struct _NyHorizonObject {
     PyObject_HEAD
@@ -45,6 +47,27 @@ extern PyMutex tracer_mutex;
 #define XT_HD       4
 #define XT_HI       5
 
+/* nodegraph.c */
+typedef struct {
+    PyObject_HEAD
+    NyNodeGraphObject *nodegraph;
+    Py_ssize_t i;
+    Py_ssize_t oldsize;
+} NyNodeGraphIterObject;
+
+/* hv_cli_rel.c; NYTUPLELIKE_HEAD comes from hv.h */
+#ifdef NYTUPLELIKE_HEAD
+typedef struct {
+    /* Mimics a tuple - xxx should perhaps make a proper object/use tuple macros?! */
+    NYTUPLELIKE_HEAD
+    NyHeapViewObject *hv;
+    NyNodeGraphObject *rg;
+    NyRelationObject *rel;
+    PyObject *memokind, *memorel, *memorel_stw;
+} InRelObject;
+#endif
+extern NyObjectClassifierDef hv_cli_inrel_def;
+
 /* ---- C functions called from Rust ------------------------------------- */
 
 /* hv.c */
@@ -62,6 +85,7 @@ void ng_maybesortetc(NyNodeGraphObject *ng);
 
 /* hv_cli_rel.c */
 PyObject *NyRelation_SubTypeNew(PyTypeObject *type, int kind, PyObject *relator);
+NyRelationObject *NyRelation_New(struct HeapycState *ms, int kind, PyObject *relator);
 
 /* horizon.c */
 int horizon_install(void);
@@ -93,6 +117,7 @@ PyObject *hv_reachable(NyHeapViewObject *self, PyObject *args, PyObject *kwds);
 PyObject *hv_reachable_x(NyHeapViewObject *self, PyObject *args, PyObject *kwds);
 PyObject *hv_shpathstep(NyHeapViewObject *self, PyObject *args, PyObject *kwds);
 PyObject *hv_update_referrers_completely(NyHeapViewObject *self, PyObject *args);
+PyObject *hv_delete_extra_type(NyHeapViewObject *hv, PyObject *wr);
 
 /* rust/src/relation.rs */
 PyObject *rel_new(PyTypeObject *type, PyObject *args, PyObject *kwds);
@@ -110,6 +135,15 @@ PyObject *ng_get_range(NyNodeGraphObject *ng, void *closure);
 NyNodeSetObject *ng_relimg(NyNodeGraphObject *ng, PyObject *S);
 PyObject *ng_domain_covers(NyNodeGraphObject *ng, PyObject *X);
 PyObject *ng_clear_method(NyNodeGraphObject *ng, PyObject *arg_notused);
+PyObject *ng_add_edge(NyNodeGraphObject *ng, PyObject *args);
+PyObject *ng_update(NyNodeGraphObject *ng, PyObject *arg);
+PyObject *ng_updated(NyNodeGraphObject *ng, PyObject *arg);
+PyObject *ng_copy(NyNodeGraphObject *ng, PyObject *notused);
+PyObject *ng_iter(NyNodeGraphObject *v);
+PyObject *ng_invert(NyNodeGraphObject *ng, void *notused);
+PyObject *ng_inverted(NyNodeGraphObject *ng, void *notused);
+PyObject *ng_as_flat_list(NyNodeGraphObject *ng, PyObject *arg);
+PyObject *ng_domain_restricted(NyNodeGraphObject *ng, PyObject *X);
 
 /* rust/src/hv_cli.rs: hv_cli_none (declared in hv.h) */
 
@@ -121,6 +155,8 @@ PyObject *nodetuple_richcompare(PyObject *v, PyObject *w, int op);
 /* rust/src/classifier.rs */
 PyObject *cli_select(NyObjectClassifierObject *self, PyObject *args);
 PyObject *cli_epartition(NyObjectClassifierObject *self, PyObject *iterable);
+PyObject *cli_classify(NyObjectClassifierObject *self, PyObject *object);
+PyObject *cli_partition(NyObjectClassifierObject *self, PyObject *args);
 
 /* rust/src/rootstate.rs */
 PyObject *rootstate_getattr(PyObject *obj, PyObject *name);

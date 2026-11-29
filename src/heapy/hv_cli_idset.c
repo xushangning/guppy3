@@ -46,8 +46,16 @@ static NyObjectClassifierDef hv_cli_idset_def = {
     hv_cli_idset_le,
 };
 
+/* hv_cli_idset: ported to Rust (rust/src/hv_cli.rs). While NY_RUST_hv_cli_idset is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_cli_idset_c. */
+#ifdef NY_RUST_hv_cli_idset
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 PyObject *
-hv_cli_idset(NyHeapViewObject *self, PyObject *args)
+NY_C_NAME(hv_cli_idset)(NyHeapViewObject *self, PyObject *args)
 {
     return NyObjectClassifier_New(self->ms, (PyObject *)self, &hv_cli_idset_def);
 }
+#undef NY_C_NAME

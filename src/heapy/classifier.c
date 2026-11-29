@@ -84,12 +84,20 @@ PyDoc_STRVAR(cli_classify_doc,
 "The object is classified by C, to get its kind which is then returned."
 );
 
-static PyObject *
-cli_classify(NyObjectClassifierObject *self, PyObject *object)
+/* cli_classify: ported to Rust (rust/src/classifier.rs). While NY_RUST_cli_classify is defined
+   (PORTED in rust/build.rs) this C version is compiled as cli_classify_c. */
+#ifdef NY_RUST_cli_classify
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(cli_classify)(NyObjectClassifierObject *self, PyObject *object)
 {
     struct HeapycState *ms = NyType_AssertModuleState(Py_TYPE(self), &heapyc_def);
     return self->def->classify(ms, self->self, object);
 }
+#undef NY_C_NAME
 
 
 typedef struct {
@@ -146,8 +154,15 @@ Err:
     return -1;
 }
 
-static PyObject *
-cli_partition(NyObjectClassifierObject *self, PyObject *args)
+/* cli_partition: ported to Rust (rust/src/classifier.rs). While NY_RUST_cli_partition is defined
+   (PORTED in rust/build.rs) this C version is compiled as cli_partition_c. */
+#ifdef NY_RUST_cli_partition
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(cli_partition)(NyObjectClassifierObject *self, PyObject *args)
 {
     struct HeapycState *ms = NyType_AssertModuleState(Py_TYPE(self), &heapyc_def);
     PATravArg ta;
@@ -173,6 +188,7 @@ Err:
     Py_CLEAR(mat);
     return NULL;
 }
+#undef NY_C_NAME
 
 static int
 cli_epartition_iter(PyObject *obj, PATravArg *ta)

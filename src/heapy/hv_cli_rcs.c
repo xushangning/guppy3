@@ -198,8 +198,15 @@ static NyObjectClassifierDef hv_cli_rcs_def = {
 };
 
 
+/* hv_cli_rcs: ported to Rust (rust/src/cli_rcs.rs). While NY_RUST_hv_cli_rcs is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_cli_rcs_c. */
+#ifdef NY_RUST_hv_cli_rcs
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 PyObject *
-hv_cli_rcs(NyHeapViewObject *hv, PyObject *args)
+NY_C_NAME(hv_cli_rcs)(NyHeapViewObject *hv, PyObject *args)
 {
     PyObject *r;
     RetclasetObject *s, tmp;
@@ -221,3 +228,4 @@ hv_cli_rcs(NyHeapViewObject *hv, PyObject *args)
     Py_CLEAR(s);
     return r;
 }
+#undef NY_C_NAME

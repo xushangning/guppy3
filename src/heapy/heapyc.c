@@ -62,7 +62,15 @@ bool NY_IS_WORLD_STOPPED(void)
     return PyInterpreterState_Get()->stoptheworld.world_stopped;
 }
 #elif !defined(NDEBUG)
-Ny_thread_local int _world_stopped = 0;
+/* _world_stopped: ported to Rust (rust/src/stw.rs). While NY_RUST__world_stopped is defined
+   (PORTED in rust/build.rs) this C version is compiled as _world_stopped_c. */
+#ifdef NY_RUST__world_stopped
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+Ny_thread_local int NY_C_NAME(_world_stopped) = 0;
+#undef NY_C_NAME
 #endif
 
 /* general utilities */
@@ -453,7 +461,14 @@ static PyModuleDef_Slot module_slots[] = {
     {0, NULL}  /* Sentinel */
 };
 
-struct PyModuleDef heapyc_def = {
+/* heapyc_def: ported to Rust (rust/src/data.rs). While NY_RUST_heapyc_def is defined
+   (PORTED in rust/build.rs) this C version is compiled as heapyc_def_c. */
+#ifdef NY_RUST_heapyc_def
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+struct PyModuleDef NY_C_NAME(heapyc_def) = {
     .m_base = PyModuleDef_HEAD_INIT,
     .m_name = "heapyc",
     .m_doc = PyDoc_STR(heapyc_doc),
@@ -464,6 +479,7 @@ struct PyModuleDef heapyc_def = {
     .m_clear = module_gc_clear,
     .m_free = module_free,
 };
+#undef NY_C_NAME
 
 /* The exported PyInit_heapyc is defined in Rust (rust/src/lib.rs) and calls
    this. -Wmissing-prototypes */

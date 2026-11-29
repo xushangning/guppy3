@@ -604,7 +604,7 @@ unsafe fn add_heapdefs_tuple(hv: *mut NyHeapViewObject, heapdefs: *mut PyObject)
 #[cfg_attr(ported = "NyHeapView_SubTypeNew", no_mangle)]
 pub unsafe extern "C" fn NyHeapView_SubTypeNew(type_: *mut PyTypeObject, root: *mut PyObject, heapdefs: *mut PyTupleObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
-        let ms: *mut HeapycState = NyType_AssertModuleState(type_, &raw mut heapyc_def).cast();
+        let ms: *mut HeapycState = crate::util::type_state(type_);
         let hv = ((*type_).tp_alloc.expect("HeapView type without tp_alloc"))(type_, 1).cast::<NyHeapViewObject>();
         if hv.is_null() {
             return null_mut();

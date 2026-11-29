@@ -10,8 +10,9 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// C files of heapyc that are still compiled. Remove a file from this list
-/// once every function in it has been ported to Rust.
+/// C files of heapyc. All of their functions and data are ported; they are
+/// compiled as the reference versions selected by removing names from
+/// PORTED (unused copies are dropped by the linker).
 const C_SOURCES: &[&str] = &[
     "heapyc.c",
     "classifier.c",
@@ -242,6 +243,22 @@ const PORTED: &[&str] = &[
     "module_free",
     "module_exec",
     "NyStdTypes_init_once",
+    // phase 5: shared data and init (data.rs)
+    "heapyc_def",
+    "xt_error",
+    "NyStdTypes_HeapDef",
+    "NyStdTypes_init",
+    "rm",
+    "rm_mutex",
+    "tracer_mutex",
+    "heapy_py314_interp_qsbr_adj",
+    "rootstate_init",
+    "dlptr_malloc_stats",
+    "dlptr__PyObject_DebugMallocStats",
+    "dlptr__Py_RefTotal",
+    "xmemstats_init",
+    // phase 5: C debug flag for stop-the-world
+    "_world_stopped",
 ];
 
 /// The target Python's include directory and sys.hexversion (PY_VERSION_HEX,
@@ -279,7 +296,7 @@ fn main() {
         .allowlist_file(".*/include/guppy\\.h")
         // CPython internals heapy reads
         .allowlist_type("PyFunctionObject|PyTracebackObject|PyCellObject|PyCFunctionObject|PyHeapTypeObject|managed_static_type_state|_import_state|_PyLockFlags|_is|_ts|_PyInterpreterFrame|PyCodeObject|PyFrameObject|_PyRuntimeState|PyGC_Head")
-        .allowlist_var("_PyRuntime|stderr|PyCell_Type|CO_FAST_.*|_Py_TPFLAGS_STATIC_BUILTIN|_Py_MAX_MANAGED_STATIC_.*")
+        .allowlist_var("METH_.*|Py_tp_.*|Py_mp_.*|Py_T_.*|_Py_T_OBJECT|Py_READONLY|Py_TPFLAGS_.*|_PyRuntime|stderr|PyCell_Type|CO_FAST_.*|_Py_TPFLAGS_STATIC_BUILTIN|_Py_MAX_MANAGED_STATIC_.*")
         .allowlist_function(
             "PyStackRef_AsPyObjectBorrow|_PyLocals_GetKind|_PyGC_FINALIZED|_PyType_PreHeaderSize\
              |_PyObject_GetDictPtr|_PySys_GetSizeOf|PyMutex_LockFlags|_PyMutex_Unlock\

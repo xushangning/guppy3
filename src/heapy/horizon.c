@@ -35,15 +35,39 @@ PyDoc_STRVAR(horizon_doc,
    The struct rm must be a static/global singleton, since it is intimately bound to patching
  */
 
-struct NyHorizonRegistry rm;  /* layout in port.h */
+/* rm: ported to Rust (rust/src/data.rs). While NY_RUST_rm is defined
+   (PORTED in rust/build.rs) this C version is compiled as rm_c. */
+#ifdef NY_RUST_rm
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+struct NyHorizonRegistry NY_C_NAME(rm);  /* layout in port.h */
+#undef NY_C_NAME
 
 static void
 horizon_on_dealloc(PyObject *v);
 
 #if NY_MASKED_VERSION_HEX >= Py_PACK_VERSION(3, 13)
 /* Post 3.13: Implemented via PyRefTracer */
-PyMutex rm_mutex = {0};     /* shared with rust/src/horizon.rs */
-PyMutex tracer_mutex = {0};
+/* rm_mutex: ported to Rust (rust/src/data.rs). While NY_RUST_rm_mutex is defined
+   (PORTED in rust/build.rs) this C version is compiled as rm_mutex_c. */
+#ifdef NY_RUST_rm_mutex
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyMutex NY_C_NAME(rm_mutex) = {0};     /* shared with rust/src/horizon.rs */
+#undef NY_C_NAME
+/* tracer_mutex: ported to Rust (rust/src/data.rs). While NY_RUST_tracer_mutex is defined
+   (PORTED in rust/build.rs) this C version is compiled as tracer_mutex_c. */
+#ifdef NY_RUST_tracer_mutex
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyMutex NY_C_NAME(tracer_mutex) = {0};
+#undef NY_C_NAME
 
 #ifdef Py_GIL_DISABLED
 # define Py_BUILD_CORE

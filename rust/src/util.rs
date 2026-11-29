@@ -84,3 +84,17 @@ macro_rules! visit {
         }
     }};
 }
+
+/// The module state of a heapyc module object (NyModule_AssertState).
+pub unsafe fn module_state(m: *mut PyObject) -> *mut crate::ffi::HeapycState {
+    let state = py::PyModule_GetState(m);
+    debug_assert!(!state.is_null(), "heapyc module without state");
+    state.cast()
+}
+
+/// The heapyc module state of one of heapyc's types (NyType_AssertModuleState).
+pub unsafe fn type_state(type_: *mut py::PyTypeObject) -> *mut crate::ffi::HeapycState {
+    let module = py::PyType_GetModuleByDef(type_, (&raw mut crate::data::heapyc_def).cast());
+    debug_assert!(!module.is_null(), "type does not belong to heapyc");
+    module_state(module)
+}

@@ -599,7 +599,7 @@ check_sig!(ng_add_edges_n1: Method);
 
 #[cfg_attr(ported = "NyNodeGraph_SubtypeNew", no_mangle)]
 pub unsafe extern "C" fn NyNodeGraph_SubtypeNew(type_: *mut PyTypeObject) -> *mut NyNodeGraphObject {
-    let ms: *mut HeapycState = NyType_AssertModuleState(type_, &raw mut heapyc_def).cast();
+    let ms: *mut HeapycState = crate::util::type_state(type_);
     let ng = ((*type_).tp_alloc.expect("NodeGraph type without tp_alloc"))(type_, 1).cast::<NyNodeGraphObject>();
     if ng.is_null() {
         return null_mut();

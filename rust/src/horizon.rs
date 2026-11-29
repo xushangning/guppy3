@@ -40,7 +40,7 @@ unsafe fn rm_lock() -> MutexGuard {
 #[cfg_attr(ported = "horizon_new", no_mangle)]
 pub unsafe extern "C" fn horizon_new(type_: *mut PyTypeObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
-        let ms: *mut HeapycState = NyType_AssertModuleState(type_, &raw mut heapyc_def).cast();
+        let ms: *mut HeapycState = crate::util::type_state(type_);
         let mut x: *mut PyObject = null_mut();
         let kwlist = [c"X".as_ptr(), null()];
         if py::PyArg_ParseTupleAndKeywords(
@@ -130,7 +130,7 @@ unsafe extern "C" fn horizon_news_trav(obj: *mut PyObject, ta: *mut NewsTravArg)
 #[cfg_attr(ported = "horizon_news", no_mangle)]
 pub unsafe extern "C" fn horizon_news(self_: *mut NyHorizonObject, arg: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
-        let ms: *mut HeapycState = NyType_AssertModuleState(py::Py_TYPE(self_.cast()), &raw mut heapyc_def).cast();
+        let ms: *mut HeapycState = crate::util::type_state(py::Py_TYPE(self_.cast()));
         let ours: Tracer = horizon_tracer;
         if PyRefTracer_GetTracer(null_mut()).map(|f| f as usize) != Some(ours as usize) {
             py::PyErr_SetString(py::PyExc_RuntimeError, c"PyRefTracer was replaced".as_ptr());

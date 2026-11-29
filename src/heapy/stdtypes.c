@@ -775,7 +775,14 @@ NY_C_NAME(type_relate)(NyHeapRelate *r)
 }
 #undef NY_C_NAME
 
-NyHeapDef NyStdTypes_HeapDef[] = {
+/* NyStdTypes_HeapDef: ported to Rust (rust/src/data.rs). While NY_RUST_NyStdTypes_HeapDef is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyStdTypes_HeapDef_c. */
+#ifdef NY_RUST_NyStdTypes_HeapDef
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+NyHeapDef NY_C_NAME(NyStdTypes_HeapDef)[] = {
     {
         0,             /* flags */
         NULL,          /* type */
@@ -873,6 +880,7 @@ NyHeapDef NyStdTypes_HeapDef[] = {
 /* End mark */
     {0}
 };
+#undef NY_C_NAME
 
 /* NyStdTypes_init_once: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_NyStdTypes_init_once is defined
    (PORTED in rust/build.rs) this C version is compiled as NyStdTypes_init_once_c. */
@@ -907,9 +915,17 @@ NY_C_NAME(NyStdTypes_init_once)(void)
 }
 #undef NY_C_NAME
 
+/* NyStdTypes_init: ported to Rust (rust/src/data.rs). While NY_RUST_NyStdTypes_init is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyStdTypes_init_c. */
+#ifdef NY_RUST_NyStdTypes_init
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 void
-NyStdTypes_init(void)
+NY_C_NAME(NyStdTypes_init)(void)
 {
     static struct NyOnce once;
     NyOnce_CallOnce(&once, NyStdTypes_init_once);
 }
+#undef NY_C_NAME

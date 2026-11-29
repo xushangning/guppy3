@@ -166,7 +166,7 @@ check_sig!(nodetuple_hash: unsafe extern "C" fn(*mut PyTupleObject) -> Py_hash_t
 #[cfg_attr(ported = "nodetuple_richcompare", no_mangle)]
 pub unsafe extern "C" fn nodetuple_richcompare(v: *mut PyObject, w: *mut PyObject, op: c_int) -> *mut PyObject {
     ffi_guard(|| unsafe {
-        let ms: *mut HeapycState = NyType_AssertModuleState(py::Py_TYPE(v), &raw mut heapyc_def).cast();
+        let ms: *mut HeapycState = crate::util::type_state(py::Py_TYPE(v));
         if py::PyObject_TypeCheck(v, (*ms).NodeTuple_Type) == 0 || py::PyObject_TypeCheck(w, (*ms).NodeTuple_Type) == 0 {
             return py::Py_NewRef(py::Py_NotImplemented());
         }

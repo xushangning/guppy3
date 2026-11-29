@@ -12,20 +12,27 @@ use pyo3_ffi::PyObject;
 
 use crate::ffi::*;
 
-/// NY_STOP_WORLD() ... NY_START_WORLD(). A no-op on the GIL build except for
-/// the debug-build bookkeeping the C asserts check.
+/// Whether this thread has "stopped the world" (stoptheworld.h). On the GIL
+/// build the world never actually stops; the flag exists for the debug
+/// assertions of the C reference code, which reads it under this name.
+#[cfg_attr(ported = "_world_stopped", no_mangle)]
+#[thread_local]
+pub static mut _world_stopped: c_int = 0;
+
+/// NY_STOP_WORLD() ... NY_START_WORLD() for the GIL build.
 pub struct StopWorld(());
 
 impl StopWorld {
     pub unsafe fn new() -> Self {
-        NyStopWorld();
+        debug_assert!(_world_stopped == 0, "world already stopped");
+        _world_stopped = 1;
         StopWorld(())
     }
 }
 
 impl Drop for StopWorld {
     fn drop(&mut self) {
-        unsafe { NyStartWorld() };
+        unsafe { _world_stopped = 0 };
     }
 }
 
@@ -37,8 +44,13 @@ impl WorkList {
     pub fn new() -> Self {
         WorkList(unsafe { zeroed() })
     }
+    /// NySTWWorkList_InitOnStack: an empty list whose keepalive node set
+    /// holds what is pushed (the GIL build may run signal handlers mid-walk).
     pub unsafe fn init(&mut self, ms: *mut HeapycState) -> c_int {
-        NySTWWorkList_InitOnStack(ms, &mut self.0)
+        self.0.allo_size = 0;
+        self.0.used_size = 0;
+        self.0.arr = std::ptr::null_mut();
+        NySTWMutNodeSet_InitOnStack((*(*ms).nodeset_exports).ms, &mut self.0.keepalive)
     }
     pub fn len(&self) -> isize {
         self.0.used_size
@@ -60,7 +72,14 @@ impl WorkList {
 
 impl Drop for WorkList {
     fn drop(&mut self) {
-        unsafe { NySTWWorkList_Destroy(&mut self.0) };
+        // NySTWWorkList_Destroy
+        unsafe {
+            py::PyMem_Free(self.0.arr.cast());
+            self.0.arr = std::ptr::null_mut();
+            self.0.allo_size = 0;
+            self.0.used_size = 0;
+            NySTWMutNodeSet_Destroy(&mut self.0.keepalive);
+        }
     }
 }
 

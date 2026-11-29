@@ -36,7 +36,7 @@ check_sig!(rootstate_getattr: unsafe extern "C" fn(*mut PyObject, *mut PyObject)
 #[cfg_attr(ported = "rootstate_new", no_mangle)]
 pub unsafe extern "C" fn rootstate_new(subtype: *mut PyTypeObject, _args: *mut PyObject, _kwds: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
-        let ms: *mut HeapycState = NyType_AssertModuleState(subtype, &raw mut heapyc_def).cast();
+        let ms: *mut HeapycState = crate::util::type_state(subtype);
         pyo3_ffi::Py_NewRef((*ms).RootState)
     })
 }

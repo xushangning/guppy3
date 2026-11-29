@@ -16,7 +16,7 @@ use crate::util::Owned;
 type Method = unsafe extern "C" fn(*mut NyObjectClassifierObject, *mut PyObject) -> *mut PyObject;
 
 unsafe fn module_state(cli: *mut NyObjectClassifierObject) -> *mut HeapycState {
-    NyType_AssertModuleState(py::Py_TYPE(cli.cast()), &raw mut heapyc_def).cast()
+    crate::util::type_state(py::Py_TYPE(cli.cast()))
 }
 
 #[repr(C)]

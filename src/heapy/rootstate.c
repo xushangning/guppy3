@@ -188,7 +188,15 @@ NY_C_NAME(rootstate_dealloc)(void *arg)
 }
 #undef NY_C_NAME
 
-ptrdiff_t heapy_py314_interp_qsbr_adj;
+/* heapy_py314_interp_qsbr_adj: ported to Rust (rust/src/data.rs). While NY_RUST_heapy_py314_interp_qsbr_adj is defined
+   (PORTED in rust/build.rs) this C version is compiled as heapy_py314_interp_qsbr_adj_c. */
+#ifdef NY_RUST_heapy_py314_interp_qsbr_adj
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+ptrdiff_t NY_C_NAME(heapy_py314_interp_qsbr_adj);
+#undef NY_C_NAME
 
 struct NyDbgOffMemberDef {
     struct PyMemberDef member;
@@ -1014,8 +1022,17 @@ static void rootstate_init_once(void)
     NyDbgOffMemberDef_Init(is_members);
 }
 
-void rootstate_init(void)
+/* rootstate_init: ported to Rust (rust/src/data.rs). While NY_RUST_rootstate_init is defined
+   (PORTED in rust/build.rs) this C version is compiled as rootstate_init_c. */
+#ifdef NY_RUST_rootstate_init
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+void
+NY_C_NAME(rootstate_init)(void)
 {
     static struct NyOnce once;
     NyOnce_CallOnce(&once, rootstate_init_once);
 }
+#undef NY_C_NAME

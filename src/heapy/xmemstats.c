@@ -28,9 +28,33 @@ const char hp_xmemstats_doc[] = PyDoc_STR(
 /* Set by xmemstats_init(); dlptr_malloc_stats, dlptr__PyObject_DebugMallocStats
    and dlptr__Py_RefTotal are also read by rust/src/module.rs (see port.h). */
 static size_t (*dlptr_malloc_usable_size)(void *ptr);
-void (*dlptr_malloc_stats)(void);
-int (*dlptr__PyObject_DebugMallocStats)(FILE *out);
-Py_ssize_t *dlptr__Py_RefTotal;
+/* dlptr_malloc_stats: ported to Rust (rust/src/data.rs). While NY_RUST_dlptr_malloc_stats is defined
+   (PORTED in rust/build.rs) this C version is compiled as dlptr_malloc_stats_c. */
+#ifdef NY_RUST_dlptr_malloc_stats
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+void (*NY_C_NAME(dlptr_malloc_stats))(void);
+#undef NY_C_NAME
+/* dlptr__PyObject_DebugMallocStats: ported to Rust (rust/src/data.rs). While NY_RUST_dlptr__PyObject_DebugMallocStats is defined
+   (PORTED in rust/build.rs) this C version is compiled as dlptr__PyObject_DebugMallocStats_c. */
+#ifdef NY_RUST_dlptr__PyObject_DebugMallocStats
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int (*NY_C_NAME(dlptr__PyObject_DebugMallocStats))(FILE *out);
+#undef NY_C_NAME
+/* dlptr__Py_RefTotal: ported to Rust (rust/src/data.rs). While NY_RUST_dlptr__Py_RefTotal is defined
+   (PORTED in rust/build.rs) this C version is compiled as dlptr__Py_RefTotal_c. */
+#ifdef NY_RUST_dlptr__Py_RefTotal
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+Py_ssize_t *NY_C_NAME(dlptr__Py_RefTotal);
+#undef NY_C_NAME
 
 #ifdef HEAPY_BREAK_THREAD_SAFETY
 static void **dlptr___malloc_hook, **dlptr___realloc_hook, **dlptr___free_hook;
@@ -214,12 +238,20 @@ xmemstats_init_once(void)
 #endif
 }
 
+/* xmemstats_init: ported to Rust (rust/src/data.rs). While NY_RUST_xmemstats_init is defined
+   (PORTED in rust/build.rs) this C version is compiled as xmemstats_init_c. */
+#ifdef NY_RUST_xmemstats_init
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 void
-xmemstats_init(void)
+NY_C_NAME(xmemstats_init)(void)
 {
     static struct NyOnce once;
     NyOnce_CallOnce(&once, xmemstats_init_once);
 }
+#undef NY_C_NAME
 
 /* hp_xmemstats: ported to Rust (rust/src/module.rs). While NY_RUST_hp_xmemstats is defined
    (PORTED in rust/build.rs) this C version is compiled as hp_xmemstats_c. */

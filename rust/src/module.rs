@@ -51,7 +51,7 @@ use std::ptr::null_mut;
 use pyo3_ffi as py;
 
 unsafe fn state(m: *mut PyObject) -> *mut HeapycState {
-    NyModule_AssertState(m).cast()
+    crate::util::module_state(m)
 }
 
 /// The references held by the module state, in a fixed order.
@@ -108,6 +108,25 @@ pub unsafe extern "C" fn module_free(m: *mut c_void) {
 }
 check_sig!(module_free: unsafe extern "C" fn(*mut c_void));
 
+/// Create a type from `spec` (NyModule_AddTypeWithSpec): optionally add it
+/// to the module, and store a reference in `*state`.
+unsafe fn add_type_with_spec(m: *mut PyObject, spec: *mut PyType_Spec, bases: *mut PyObject, add: bool, state: *mut *mut PyTypeObject) -> c_int {
+    let t = py::PyType_FromModuleAndSpec(m, spec.cast(), bases);
+    if t.is_null() {
+        return -1;
+    }
+    if add && py::PyModule_AddType(m, t.cast()) == -1 {
+        py::Py_DECREF(t);
+        return -1;
+    }
+    if state.is_null() {
+        py::Py_DECREF(t);
+    } else {
+        *state = t.cast();
+    }
+    0
+}
+
 /// Py_mod_exec: import setsc, create the types and singletons, and fill in
 /// heapyc's own heap definitions.
 #[cfg_attr(ported = "module_exec", no_mangle)]
@@ -120,17 +139,17 @@ pub unsafe extern "C" fn module_exec(m: *mut PyObject) -> c_int {
         rootstate_init();
         let s = &mut *ms;
         let types: [(*mut PyType_Spec, *mut PyObject, bool, *mut *mut PyTypeObject); 8] = [
-            (&raw mut NyHeapView_Spec, null_mut(), true, &raw mut s.HeapView_Type),
-            (&raw mut NyHorizon_Spec, null_mut(), true, &raw mut s.Horizon_Type),
-            (&raw mut NyNodeGraph_Spec, null_mut(), true, &raw mut s.NodeGraph_Type),
-            (&raw mut NyNodeGraphIter_Spec, null_mut(), false, &raw mut s.NodeGraphIter_Type),
-            (&raw mut NyNodeTuple_Spec, (&raw mut py::PyTuple_Type).cast(), false, &raw mut s.NodeTuple_Type),
-            (&raw mut NyObjectClassifier_Spec, null_mut(), true, &raw mut s.ObjectClassifier_Type),
-            (&raw mut NyRelation_Spec, null_mut(), true, &raw mut s.Relation_Type),
-            (&raw mut NyRootState_Spec, null_mut(), true, &raw mut s.RootState_Type),
+            ((&raw mut crate::tables::NyHeapView_Spec).cast(), null_mut(), true, &raw mut s.HeapView_Type),
+            ((&raw mut crate::tables::NyHorizon_Spec).cast(), null_mut(), true, &raw mut s.Horizon_Type),
+            ((&raw mut crate::tables::NyNodeGraph_Spec).cast(), null_mut(), true, &raw mut s.NodeGraph_Type),
+            ((&raw mut crate::tables::NyNodeGraphIter_Spec).cast(), null_mut(), false, &raw mut s.NodeGraphIter_Type),
+            ((&raw mut crate::tables::NyNodeTuple_Spec).cast(), (&raw mut py::PyTuple_Type).cast(), false, &raw mut s.NodeTuple_Type),
+            ((&raw mut crate::tables::NyObjectClassifier_Spec).cast(), null_mut(), true, &raw mut s.ObjectClassifier_Type),
+            ((&raw mut crate::tables::NyRelation_Spec).cast(), null_mut(), true, &raw mut s.Relation_Type),
+            ((&raw mut crate::tables::NyRootState_Spec).cast(), null_mut(), true, &raw mut s.RootState_Type),
         ];
         for (spec, bases, add, slot) in types {
-            if NyModule_AddTypeWithSpec(m, spec, bases, add, slot) == -1 {
+            if add_type_with_spec(m, spec, bases, add, slot) == -1 {
                 return -1;
             }
         }

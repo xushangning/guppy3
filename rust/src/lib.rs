@@ -1,7 +1,12 @@
-//! Rust port of `guppy.heapy.heapyc`, done top-down: Python-visible entry
-//! points are moved here first, the C they call follows in later steps.
-//! Functions keep their C names and signatures (`#[no_mangle] extern "C"`),
-//! so the C that is not yet ported links to them unchanged.
+//! Rust port of `guppy.heapy.heapyc` (CPython 3.14, GIL build).
+//!
+//! Every function and data definition of the extension is implemented here
+//! under its C name and signature. The original C (src/heapy) is still
+//! compiled as a reference: for each name in PORTED (build.rs) the C version
+//! is renamed `<name>_c`, and removing a name switches that item back to C.
+//! The only C linked in otherwise is bindgen's wrappers for CPython's
+//! `static inline` helpers.
+#![feature(thread_local)]
 
 pub mod ffi;
 mod guard;
@@ -17,6 +22,8 @@ mod sets;
 mod stw;
 mod xt;
 mod internals;
+mod tables;
+mod data;
 mod stdtypes;
 
 mod hv;
@@ -35,8 +42,8 @@ mod nodegraph;
 mod relation;
 mod rootstate;
 
-/// Module init (multi-phase): the module definition, heapyc_def, is C data
-/// in src/heapy/heapyc.c whose slots point at Rust functions (module.rs).
+/// Module init (multi-phase): heapyc_def is defined in data.rs (or, with it
+/// removed from PORTED, in src/heapy/heapyc.c).
 #[no_mangle]
 pub unsafe extern "C" fn PyInit_heapyc() -> *mut pyo3_ffi::PyObject {
     pyo3_ffi::PyModuleDef_Init((&raw mut ffi::heapyc_def).cast())

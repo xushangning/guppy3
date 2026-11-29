@@ -517,12 +517,20 @@ NY_C_NAME(xt_he_traverse)(struct ExtraType *xt, PyObject *obj, visitproc visit, 
 #undef NY_C_NAME
 
 
-ExtraType xt_error = {
+/* xt_error: ported to Rust (rust/src/data.rs). While NY_RUST_xt_error is defined
+   (PORTED in rust/build.rs) this C version is compiled as xt_error_c. */
+#ifdef NY_RUST_xt_error
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+ExtraType NY_C_NAME(xt_error) = {
     NULL,              /* xt_type */
     xt_error_size,     /* xt_size */
     xt_error_traverse, /* xt_traverse */
     xt_error_relate,   /* xt_relate */
 };
+#undef NY_C_NAME
 
 /* XT_* traversal codes: see port.h */
 

@@ -17,7 +17,6 @@
 #include "stoptheworld.h"
 #include "utils.h"
 #include "xmemstats.h"
-#include "port.h"
 
 PyDoc_STRVAR(heapyc_doc,
 "This module contains low level functionality for the heapy system.\n"
@@ -62,28 +61,13 @@ bool NY_IS_WORLD_STOPPED(void)
     return PyInterpreterState_Get()->stoptheworld.world_stopped;
 }
 #elif !defined(NDEBUG)
-/* _world_stopped: ported to Rust (rust/src/stw.rs). While NY_RUST__world_stopped is defined
-   (PORTED in rust/build.rs) this C version is compiled as _world_stopped_c. */
-#ifdef NY_RUST__world_stopped
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-Ny_thread_local int NY_C_NAME(_world_stopped) = 0;
-#undef NY_C_NAME
+Ny_thread_local int _world_stopped = 0;
 #endif
 
 /* general utilities */
 
-/* iterable_iterate: ported to Rust (rust/src/iterate.rs). While NY_RUST_iterable_iterate is defined
-   (PORTED in rust/build.rs) this C version is compiled as iterable_iterate_c. */
-#ifdef NY_RUST_iterable_iterate
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 int
-NY_C_NAME(iterable_iterate)(struct HeapycState *ms, PyObject *v,
+iterable_iterate(struct HeapycState *ms, PyObject *v,
                  int (*visit)(PyObject *, void *), void *arg)
 {
     if (PyObject_TypeCheck(v, ms->nodeset_exports->nodeset_type)) {
@@ -133,7 +117,6 @@ Err:
         return -1;
     }
 }
-#undef NY_C_NAME
 
 static int
 iterable_materialize_rec(PyObject *obj, NyNodeSetObject *arg)
@@ -141,15 +124,8 @@ iterable_materialize_rec(PyObject *obj, NyNodeSetObject *arg)
     return NyNodeSet_setobj(arg, obj) == -1 ? -1 : 0;
 }
 
-/* iterable_materialize: ported to Rust (rust/src/iterate.rs). While NY_RUST_iterable_materialize is defined
-   (PORTED in rust/build.rs) this C version is compiled as iterable_materialize_c. */
-#ifdef NY_RUST_iterable_materialize
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 PyObject *
-NY_C_NAME(iterable_materialize)(struct HeapycState *ms, PyObject *v)
+iterable_materialize(struct HeapycState *ms, PyObject *v)
 {
     NyNodeSetObject *repl = NULL;
 
@@ -183,17 +159,9 @@ err:
     Py_CLEAR(repl);
     return NULL;
 }
-#undef NY_C_NAME
 
-/* iterable_materialize_ordered: ported to Rust (rust/src/iterate.rs). While NY_RUST_iterable_materialize_ordered is defined
-   (PORTED in rust/build.rs) this C version is compiled as iterable_materialize_ordered_c. */
-#ifdef NY_RUST_iterable_materialize_ordered
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 PyObject *
-NY_C_NAME(iterable_materialize_ordered)(struct HeapycState *ms, PyObject *v)
+iterable_materialize_ordered(struct HeapycState *ms, PyObject *v)
 {
     NY_ASSERT_WORLD_RUNNING();
 
@@ -203,22 +171,13 @@ NY_C_NAME(iterable_materialize_ordered)(struct HeapycState *ms, PyObject *v)
         return iterable_materialize(ms, v);
     return PySequence_Tuple(v);
 }
-#undef NY_C_NAME
 
-/* gc_get_objects: ported to Rust (rust/src/iterate.rs). While NY_RUST_gc_get_objects is defined
-   (PORTED in rust/build.rs) this C version is compiled as gc_get_objects_c. */
-#ifdef NY_RUST_gc_get_objects
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 PyObject *
-NY_C_NAME(gc_get_objects)(struct HeapycState *ms)
+gc_get_objects(struct HeapycState *ms)
 {
     NY_ASSERT_WORLD_RUNNING();
     return PyObject_CallMethod(ms->gc_mod, "get_objects", "");
 }
-#undef NY_C_NAME
 
 /* objects */
 
@@ -240,15 +199,8 @@ PyDoc_STRVAR(hp_has_deferred_refcount_doc,
 "Returns whether the given object uses deferred refcount (freethreading-only).\n"
 );
 
-/* hp_has_deferred_refcount: ported to Rust (rust/src/module.rs). While NY_RUST_hp_has_deferred_refcount is defined
-   (PORTED in rust/build.rs) this C version is compiled as hp_has_deferred_refcount_c. */
-#ifdef NY_RUST_hp_has_deferred_refcount
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-PyObject *
-NY_C_NAME(hp_has_deferred_refcount)(PyObject *self, PyObject *op)
+static PyObject *
+hp_has_deferred_refcount(PyObject *self, PyObject *op)
 {
 #ifdef Py_GIL_DISABLED
     return PyBool_FromLong(_PyObject_HasDeferredRefcount(op));
@@ -256,7 +208,6 @@ NY_C_NAME(hp_has_deferred_refcount)(PyObject *self, PyObject *op)
     return Py_NewRef(Py_False);
 #endif
 }
-#undef NY_C_NAME
 
 static PyMethodDef module_methods[] =
 {
@@ -270,15 +221,8 @@ static PyMethodDef module_methods[] =
 };
 
 
-/* module_gc_traverse: ported to Rust (rust/src/module.rs). While NY_RUST_module_gc_traverse is defined
-   (PORTED in rust/build.rs) this C version is compiled as module_gc_traverse_c. */
-#ifdef NY_RUST_module_gc_traverse
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-int
-NY_C_NAME(module_gc_traverse)(PyObject *m, visitproc visit, void *arg)
+static int
+module_gc_traverse(PyObject *m, visitproc visit, void *arg)
 {
     struct HeapycState *ms = NyModule_AssertState(m);
 
@@ -315,17 +259,9 @@ NY_C_NAME(module_gc_traverse)(PyObject *m, visitproc visit, void *arg)
 
     return 0;
 }
-#undef NY_C_NAME
 
-/* module_gc_clear: ported to Rust (rust/src/module.rs). While NY_RUST_module_gc_clear is defined
-   (PORTED in rust/build.rs) this C version is compiled as module_gc_clear_c. */
-#ifdef NY_RUST_module_gc_clear
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-int
-NY_C_NAME(module_gc_clear)(PyObject *m)
+static int
+module_gc_clear(PyObject *m)
 {
     struct HeapycState *ms = NyModule_AssertState(m);
 
@@ -344,31 +280,15 @@ NY_C_NAME(module_gc_clear)(PyObject *m)
 
     return 0;
 }
-#undef NY_C_NAME
 
-/* module_free: ported to Rust (rust/src/module.rs). While NY_RUST_module_free is defined
-   (PORTED in rust/build.rs) this C version is compiled as module_free_c. */
-#ifdef NY_RUST_module_free
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-void
-NY_C_NAME(module_free)(void *mod)
+static void
+module_free(void *mod)
 {
     module_gc_clear(mod);
 }
-#undef NY_C_NAME
 
-/* module_exec: ported to Rust (rust/src/module.rs). While NY_RUST_module_exec is defined
-   (PORTED in rust/build.rs) this C version is compiled as module_exec_c. */
-#ifdef NY_RUST_module_exec
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-int
-NY_C_NAME(module_exec)(PyObject *m)
+static int
+module_exec(PyObject *m)
 {
     struct HeapycState *ms = NyModule_AssertState(m);
 
@@ -448,7 +368,6 @@ NY_C_NAME(module_exec)(PyObject *m)
 
     return 0;
 }
-#undef NY_C_NAME
 
 static PyModuleDef_Slot module_slots[] = {
     {Py_mod_exec, module_exec},
@@ -461,14 +380,7 @@ static PyModuleDef_Slot module_slots[] = {
     {0, NULL}  /* Sentinel */
 };
 
-/* heapyc_def: ported to Rust (rust/src/data.rs). While NY_RUST_heapyc_def is defined
-   (PORTED in rust/build.rs) this C version is compiled as heapyc_def_c. */
-#ifdef NY_RUST_heapyc_def
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-struct PyModuleDef NY_C_NAME(heapyc_def) = {
+struct PyModuleDef heapyc_def = {
     .m_base = PyModuleDef_HEAD_INIT,
     .m_name = "heapyc",
     .m_doc = PyDoc_STR(heapyc_doc),
@@ -479,14 +391,12 @@ struct PyModuleDef NY_C_NAME(heapyc_def) = {
     .m_clear = module_gc_clear,
     .m_free = module_free,
 };
-#undef NY_C_NAME
 
-/* The exported PyInit_heapyc is defined in Rust (rust/src/lib.rs) and calls
-   this. -Wmissing-prototypes */
-extern PyObject *PyInit_heapyc_c(void);
+/* -Wmissing-prototypes */
+extern PyMODINIT_FUNC PyInit_heapyc(void);
 
-PyObject *
-PyInit_heapyc_c(void)
+PyMODINIT_FUNC
+PyInit_heapyc(void)
 {
     return PyModuleDef_Init(&heapyc_def);
 }

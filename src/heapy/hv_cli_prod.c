@@ -219,15 +219,8 @@ static NyObjectClassifierDef hv_cli_prod_def = {
     hv_cli_prod_le
 };
 
-/* hv_cli_prod: ported to Rust (rust/src/cli_prod.rs). While NY_RUST_hv_cli_prod is defined
-   (PORTED in rust/build.rs) this C version is compiled as hv_cli_prod_c. */
-#ifdef NY_RUST_hv_cli_prod
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 PyObject *
-NY_C_NAME(hv_cli_prod)(NyHeapViewObject *self, PyObject *args)
+hv_cli_prod(NyHeapViewObject *self, PyObject *args)
 {
     PyObject *r, *memo;
     ProdObject *s;
@@ -249,4 +242,3 @@ NY_C_NAME(hv_cli_prod)(NyHeapViewObject *self, PyObject *args)
     Py_CLEAR(s);
     return r;
 }
-#undef NY_C_NAME

@@ -8,8 +8,14 @@ use pyo3_ffi as py;
 use pyo3_ffi::PyObject;
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::classifier::NyObjectClassifier_Compare;
+#[allow(unused_imports)]
+use crate::classifier::NyObjectClassifier_New;
+#[allow(unused_imports)]
+use crate::classifier::cli_cmp_as_int;
 use crate::guard::ffi_guard;
-use crate::hv_cli::{classifier_def, classify, memo_setdefault, memoized_kind, CliCtor};
+use crate::hv_cli::{classifier_def, classify, memo_setdefault, memoized_kind};
 use crate::util::{tuplelike_new, Owned, TupleLikeHead, TUPLELIKE_ITEMS};
 
 #[repr(C)]
@@ -78,7 +84,6 @@ unsafe fn type_error(msg: &std::ffi::CStr) -> *mut PyObject {
 }
 
 /// `HV.cli_findex(alts, memo)` with alts a tuple of (classifier, kind, cmp).
-#[cfg_attr(ported = "hv_cli_findex", no_mangle)]
 pub unsafe extern "C" fn hv_cli_findex(hv: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ms = (*hv).ms;
@@ -143,4 +148,3 @@ pub unsafe extern "C" fn hv_cli_findex(hv: *mut NyHeapViewObject, args: *mut PyO
         NyObjectClassifier_New(ms, s.cast(), &raw mut HV_CLI_FINDEX_DEF)
     })
 }
-check_sig!(hv_cli_findex: CliCtor);

@@ -7,16 +7,30 @@ use pyo3_ffi as py;
 use pyo3_ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::sets::NyMutNodeSet_NewHiding;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_setobj;
+#[allow(unused_imports)]
+use crate::iterate::iterable_iterate;
+#[allow(unused_imports)]
+use crate::iterate::iterable_materialize_ordered;
 use crate::guard::ffi_guard;
 use crate::util::{new_ref, none, Owned};
 
-type Method = unsafe extern "C" fn(*mut NyNodeGraphObject, *mut PyObject) -> *mut PyObject;
-type Getter = unsafe extern "C" fn(*mut NyNodeGraphObject, *mut c_void) -> *mut PyObject;
+/// Iterator over a NodeGraph's edges.
+#[repr(C)]
+pub struct NyNodeGraphIterObject {
+    ob_base: PyObject,
+    nodegraph: *mut NyNodeGraphObject,
+    i: isize,
+    oldsize: isize,
+}
+
 
 
 
 /// `NodeGraph(iterable=None, is_mapping=False)`: tp_new.
-#[cfg_attr(ported = "ng_new", no_mangle)]
 pub unsafe extern "C" fn ng_new(type_: *mut PyTypeObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mut iterable: *mut PyObject = null_mut();
@@ -54,7 +68,6 @@ pub unsafe extern "C" fn ng_new(type_: *mut PyTypeObject, args: *mut PyObject, k
         ng.cast()
     })
 }
-check_sig!(ng_new: unsafe extern "C" fn(*mut PyTypeObject, *mut PyObject, *mut PyObject) -> *mut PyObject);
 
 /// A new node set with the graph's hiding tag holding one end of every edge.
 unsafe fn edge_ends(ng: *mut NyNodeGraphObject, end: fn(&NyNodeGraphEdge) -> *mut PyObject) -> *mut PyObject {
@@ -72,18 +85,14 @@ unsafe fn edge_ends(ng: *mut NyNodeGraphObject, end: fn(&NyNodeGraphEdge) -> *mu
 }
 
 /// Getter `NG.domain`: the set of edge sources.
-#[cfg_attr(ported = "ng_get_domain", no_mangle)]
 pub unsafe extern "C" fn ng_get_domain(ng: *mut NyNodeGraphObject, _closure: *mut c_void) -> *mut PyObject {
     ffi_guard(|| unsafe { edge_ends(ng, |e| e.src) })
 }
-check_sig!(ng_get_domain: Getter);
 
 /// Getter `NG.range`: the set of edge targets.
-#[cfg_attr(ported = "ng_get_range", no_mangle)]
 pub unsafe extern "C" fn ng_get_range(ng: *mut NyNodeGraphObject, _closure: *mut c_void) -> *mut PyObject {
     ffi_guard(|| unsafe { edge_ends(ng, |e| e.tgt) })
 }
-check_sig!(ng_get_range: Getter);
 
 /// Edges with source `key`, as a slice into the (sorted) edge array.
 /// None with an exception set on error.
@@ -113,7 +122,6 @@ unsafe extern "C" fn ng_relimg_trav(obj: *mut PyObject, ta: *mut RITravArg) -> c
 }
 
 /// `NG.relimg(S)`: targets of the edges whose source is in S.
-#[cfg_attr(ported = "ng_relimg", no_mangle)]
 pub unsafe extern "C" fn ng_relimg(ng: *mut NyNodeGraphObject, s: *mut PyObject) -> *mut NyNodeSetObject {
     ffi_guard(|| unsafe {
         let mat = iterable_materialize_ordered((*ng).ms, s);
@@ -136,7 +144,6 @@ pub unsafe extern "C" fn ng_relimg(ng: *mut NyNodeGraphObject, s: *mut PyObject)
         ta.hs
     })
 }
-check_sig!(ng_relimg: unsafe extern "C" fn(*mut NyNodeGraphObject, *mut PyObject) -> *mut NyNodeSetObject);
 
 #[repr(C)]
 struct DCTravArg {
@@ -156,7 +163,6 @@ unsafe extern "C" fn ng_dc_trav(obj: *mut PyObject, ta: *mut DCTravArg) -> c_int
 }
 
 /// `NG.domain_covers(X) -> bool`: whether every element of X has an edge.
-#[cfg_attr(ported = "ng_domain_covers", no_mangle)]
 pub unsafe extern "C" fn ng_domain_covers(ng: *mut NyNodeGraphObject, x: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mat = iterable_materialize_ordered((*ng).ms, x);
@@ -171,20 +177,16 @@ pub unsafe extern "C" fn ng_domain_covers(ng: *mut NyNodeGraphObject, x: *mut Py
         py::Py_NewRef(if ta.ret != 0 { py::Py_True() } else { py::Py_False() })
     })
 }
-check_sig!(ng_domain_covers: Method);
 
 /// `NG.clear()`
-#[cfg_attr(ported = "ng_clear_method", no_mangle)]
 pub unsafe extern "C" fn ng_clear_method(ng: *mut NyNodeGraphObject, _arg: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         NyNodeGraph_Clear(ng);
         py::Py_NewRef(py::Py_None())
     })
 }
-check_sig!(ng_clear_method: Method);
 
 /// `NG.add_edge(src, tgt)`
-#[cfg_attr(ported = "ng_add_edge", no_mangle)]
 pub unsafe extern "C" fn ng_add_edge(ng: *mut NyNodeGraphObject, args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mut src: *mut PyObject = null_mut();
@@ -197,10 +199,8 @@ pub unsafe extern "C" fn ng_add_edge(ng: *mut NyNodeGraphObject, args: *mut PyOb
         none()
     })
 }
-check_sig!(ng_add_edge: Method);
 
 /// `NG.update(iterable of edges)`
-#[cfg_attr(ported = "ng_update", no_mangle)]
 pub unsafe extern "C" fn ng_update(ng: *mut NyNodeGraphObject, arg: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         if NyNodeGraph_Update(ng, arg) == -1 {
@@ -209,10 +209,8 @@ pub unsafe extern "C" fn ng_update(ng: *mut NyNodeGraphObject, arg: *mut PyObjec
         none()
     })
 }
-check_sig!(ng_update: Method);
 
 /// `NG.updated(iterable) -> NodeGraph`: an updated copy.
-#[cfg_attr(ported = "ng_updated", no_mangle)]
 pub unsafe extern "C" fn ng_updated(ng: *mut NyNodeGraphObject, arg: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let copy = NyNodeGraph_Copy(ng);
@@ -226,17 +224,13 @@ pub unsafe extern "C" fn ng_updated(ng: *mut NyNodeGraphObject, arg: *mut PyObje
         copy.cast()
     })
 }
-check_sig!(ng_updated: Method);
 
 /// `NG.copy() -> NodeGraph`
-#[cfg_attr(ported = "ng_copy", no_mangle)]
 pub unsafe extern "C" fn ng_copy(ng: *mut NyNodeGraphObject, _notused: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe { NyNodeGraph_Copy(ng).cast() })
 }
-check_sig!(ng_copy: Method);
 
 /// tp_iter: iterator over the (sorted) edges as (src, tgt) tuples.
-#[cfg_attr(ported = "ng_iter", no_mangle)]
 pub unsafe extern "C" fn ng_iter(v: *mut NyNodeGraphObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let iter = py::_PyObject_GC_New((*(*v).ms).NodeGraphIter_Type).cast::<NyNodeGraphIterObject>();
@@ -251,10 +245,8 @@ pub unsafe extern "C" fn ng_iter(v: *mut NyNodeGraphObject) -> *mut PyObject {
         iter.cast()
     })
 }
-check_sig!(ng_iter: unsafe extern "C" fn(*mut NyNodeGraphObject) -> *mut PyObject);
 
 /// `NG.invert()`: reverse every edge in place.
-#[cfg_attr(ported = "ng_invert", no_mangle)]
 pub unsafe extern "C" fn ng_invert(ng: *mut NyNodeGraphObject, _notused: *mut c_void) -> *mut PyObject {
     ffi_guard(|| unsafe {
         if NyNodeGraph_Invert(ng) == -1 {
@@ -263,17 +255,13 @@ pub unsafe extern "C" fn ng_invert(ng: *mut NyNodeGraphObject, _notused: *mut c_
         none()
     })
 }
-check_sig!(ng_invert: Getter);
 
 /// `NG.inverted() -> NodeGraph`: a copy with every edge reversed.
-#[cfg_attr(ported = "ng_inverted", no_mangle)]
 pub unsafe extern "C" fn ng_inverted(ng: *mut NyNodeGraphObject, _notused: *mut c_void) -> *mut PyObject {
     ffi_guard(|| unsafe { NyNodeGraph_Inverted(ng).cast() })
 }
-check_sig!(ng_inverted: Getter);
 
 /// `NG.as_flat_list() -> [src0, tgt0, src1, tgt1, ...]`
-#[cfg_attr(ported = "ng_as_flat_list", no_mangle)]
 pub unsafe extern "C" fn ng_as_flat_list(ng: *mut NyNodeGraphObject, _arg: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let r = py::PyList_New(0);
@@ -290,7 +278,6 @@ pub unsafe extern "C" fn ng_as_flat_list(ng: *mut NyNodeGraphObject, _arg: *mut 
         r
     })
 }
-check_sig!(ng_as_flat_list: Method);
 
 #[repr(C)]
 struct DRTravArg {
@@ -309,7 +296,6 @@ unsafe extern "C" fn ng_dr_trav(obj: *mut PyObject, ta: *mut DRTravArg) -> c_int
 }
 
 /// `NG.domain_restricted(X) -> NodeGraph`: the edges whose source is in X.
-#[cfg_attr(ported = "ng_domain_restricted", no_mangle)]
 pub unsafe extern "C" fn ng_domain_restricted(ng: *mut NyNodeGraphObject, x: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mat = iterable_materialize_ordered((*ng).ms, x);
@@ -328,7 +314,6 @@ pub unsafe extern "C" fn ng_domain_restricted(ng: *mut NyNodeGraphObject, x: *mu
         ta.ret.cast()
     })
 }
-check_sig!(ng_domain_restricted: Method);
 
 // ---------------------------------------------------------------------------
 // NodeGraph internals (NyNodeGraph_*, nodegraph.h) and type slots
@@ -362,15 +347,12 @@ type Visit = Option<unsafe extern "C" fn(*mut PyObject, *mut c_void) -> c_int>;
 
 // ---- NodeGraph iterator ---------------------------------------------------
 
-#[cfg_attr(ported = "ngiter_clear", no_mangle)]
 pub unsafe extern "C" fn ngiter_clear(it: *mut NyNodeGraphIterObject) -> c_int {
     let ng = std::mem::replace(&mut (*it).nodegraph, null_mut());
     py::Py_XDECREF(ng.cast());
     0
 }
-check_sig!(ngiter_clear: unsafe extern "C" fn(*mut NyNodeGraphIterObject) -> c_int);
 
-#[cfg_attr(ported = "ngiter_dealloc", no_mangle)]
 pub unsafe extern "C" fn ngiter_dealloc(it: *mut NyNodeGraphIterObject) {
     let tp = py::Py_TYPE(it.cast());
     py::PyObject_GC_UnTrack(it.cast());
@@ -378,18 +360,14 @@ pub unsafe extern "C" fn ngiter_dealloc(it: *mut NyNodeGraphIterObject) {
     py::PyObject_GC_Del(it.cast());
     py::Py_DECREF(tp.cast());
 }
-check_sig!(ngiter_dealloc: unsafe extern "C" fn(*mut NyNodeGraphIterObject));
 
-#[cfg_attr(ported = "ngiter_traverse", no_mangle)]
 pub unsafe extern "C" fn ngiter_traverse(it: *mut NyNodeGraphIterObject, visit: Visit, arg: *mut c_void) -> c_int {
     visit!(visit, arg, py::Py_TYPE(it.cast()));
     visit!(visit, arg, (*it).nodegraph);
     0
 }
-check_sig!(ngiter_traverse: unsafe extern "C" fn(*mut NyNodeGraphIterObject, Visit, *mut c_void) -> c_int);
 
 /// tp_iternext: the next edge as (src, tgt).
-#[cfg_attr(ported = "ngiter_iternext", no_mangle)]
 pub unsafe extern "C" fn ngiter_iternext(ngi: *mut NyNodeGraphIterObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ng = (*ngi).nodegraph;
@@ -411,12 +389,10 @@ pub unsafe extern "C" fn ngiter_iternext(ngi: *mut NyNodeGraphIterObject) -> *mu
         ret
     })
 }
-check_sig!(ngiter_iternext: unsafe extern "C" fn(*mut NyNodeGraphIterObject) -> *mut PyObject);
 
 // ---- edges --------------------------------------------------------------
 
 /// Remove all edges.
-#[cfg_attr(ported = "NyNodeGraph_Clear", no_mangle)]
 pub unsafe extern "C" fn NyNodeGraph_Clear(ng: *mut NyNodeGraphObject) {
     let edges = (*ng).edges;
     let n = (*ng).used_size;
@@ -431,17 +407,13 @@ pub unsafe extern "C" fn NyNodeGraph_Clear(ng: *mut NyNodeGraphObject) {
     }
     py::PyMem_Free(edges.cast());
 }
-check_sig!(NyNodeGraph_Clear: unsafe extern "C" fn(*mut NyNodeGraphObject));
 
-#[cfg_attr(ported = "ng_gc_clear", no_mangle)]
 pub unsafe extern "C" fn ng_gc_clear(ng: *mut NyNodeGraphObject) -> c_int {
     py::Py_XDECREF(std::mem::replace(&mut (*ng)._hiding_tag_, null_mut()));
     NyNodeGraph_Clear(ng);
     0
 }
-check_sig!(ng_gc_clear: unsafe extern "C" fn(*mut NyNodeGraphObject) -> c_int);
 
-#[cfg_attr(ported = "ng_dealloc", no_mangle)]
 pub unsafe extern "C" fn ng_dealloc(v: *mut PyObject) {
     if py::PyObject_CallFinalizerFromDealloc(v) != 0 {
         return; // resurrected
@@ -452,9 +424,7 @@ pub unsafe extern "C" fn ng_dealloc(v: *mut PyObject) {
     ((*tp).tp_free.expect("NodeGraph type without tp_free"))(v.cast());
     py::Py_DECREF(tp.cast());
 }
-check_sig!(ng_dealloc: unsafe extern "C" fn(*mut PyObject));
 
-#[cfg_attr(ported = "ng_gc_traverse", no_mangle)]
 pub unsafe extern "C" fn ng_gc_traverse(ng: *mut NyNodeGraphObject, visit: Visit, arg: *mut c_void) -> c_int {
     visit!(visit, arg, py::Py_TYPE(ng.cast()));
     for e in edges_mut(ng).iter() {
@@ -464,11 +434,9 @@ pub unsafe extern "C" fn ng_gc_traverse(ng: *mut NyNodeGraphObject, visit: Visit
     visit!(visit, arg, (*ng)._hiding_tag_);
     0
 }
-check_sig!(ng_gc_traverse: unsafe extern "C" fn(*mut NyNodeGraphObject, Visit, *mut c_void) -> c_int);
 
 /// Add an edge (new references). A repeat of the last edge is skipped
 /// unless the graph preserves duplicates.
-#[cfg_attr(ported = "NyNodeGraph_AddEdge", no_mangle)]
 pub unsafe extern "C" fn NyNodeGraph_AddEdge(ng: *mut NyNodeGraphObject, src: *mut PyObject, tgt: *mut PyObject) -> c_int {
     let g = &mut *ng;
     if g.is_preserving_duplicates == 0 && g.used_size > 0 {
@@ -492,7 +460,6 @@ pub unsafe extern "C" fn NyNodeGraph_AddEdge(ng: *mut NyNodeGraphObject, src: *m
     g.is_sorted = 0;
     0
 }
-check_sig!(NyNodeGraph_AddEdge: unsafe extern "C" fn(*mut NyNodeGraphObject, *mut PyObject, *mut PyObject) -> c_int);
 
 /// Sort by (src, tgt) address (src only when preserving duplicates), drop
 /// duplicate edges, and shrink the allocation (ng_sortetc).
@@ -526,16 +493,13 @@ unsafe fn sortetc(ng: *mut NyNodeGraphObject) {
 }
 
 /// Sort the edges if they are not sorted already.
-#[cfg_attr(ported = "ng_maybesortetc", no_mangle)]
 pub unsafe extern "C" fn ng_maybesortetc(ng: *mut NyNodeGraphObject) {
     if (*ng).is_sorted == 0 {
         sortetc(ng);
     }
 }
-check_sig!(ng_maybesortetc: unsafe extern "C" fn(*mut NyNodeGraphObject));
 
 /// The edges with source `key`: binary search in the sorted edge array.
-#[cfg_attr(ported = "NyNodeGraph_Region", no_mangle)]
 pub unsafe extern "C" fn NyNodeGraph_Region(
     ng: *mut NyNodeGraphObject,
     key: *mut PyObject,
@@ -557,7 +521,6 @@ pub unsafe extern "C" fn NyNodeGraph_Region(
     }
     0
 }
-check_sig!(NyNodeGraph_Region: unsafe extern "C" fn(*mut NyNodeGraphObject, *mut PyObject, *mut *mut NyNodeGraphEdge, *mut *mut NyNodeGraphEdge) -> c_int);
 
 #[repr(C)]
 struct AETravArg {
@@ -574,7 +537,6 @@ unsafe extern "C" fn ng_add_edges_n1_trav(obj: *mut PyObject, ta: *mut AETravArg
 }
 
 /// `NG.add_edges_n1(srcs, tgt)`: an edge from each src to tgt.
-#[cfg_attr(ported = "ng_add_edges_n1", no_mangle)]
 pub unsafe extern "C" fn ng_add_edges_n1(ng: *mut NyNodeGraphObject, args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mut it: *mut PyObject = null_mut();
@@ -593,11 +555,9 @@ pub unsafe extern "C" fn ng_add_edges_n1(ng: *mut NyNodeGraphObject, args: *mut 
         none()
     })
 }
-check_sig!(ng_add_edges_n1: Method);
 
 // ---- constructors and whole-graph operations ------------------------------
 
-#[cfg_attr(ported = "NyNodeGraph_SubtypeNew", no_mangle)]
 pub unsafe extern "C" fn NyNodeGraph_SubtypeNew(type_: *mut PyTypeObject) -> *mut NyNodeGraphObject {
     let ms: *mut HeapycState = crate::util::type_state(type_);
     let ng = ((*type_).tp_alloc.expect("NodeGraph type without tp_alloc"))(type_, 1).cast::<NyNodeGraphObject>();
@@ -615,10 +575,8 @@ pub unsafe extern "C" fn NyNodeGraph_SubtypeNew(type_: *mut PyTypeObject) -> *mu
     g.edges = null_mut();
     ng
 }
-check_sig!(NyNodeGraph_SubtypeNew: unsafe extern "C" fn(*mut PyTypeObject) -> *mut NyNodeGraphObject);
 
 /// An empty graph of the same type and behaviour (hiding tag, flags).
-#[cfg_attr(ported = "NyNodeGraph_SiblingNew", no_mangle)]
 pub unsafe extern "C" fn NyNodeGraph_SiblingNew(ng: *mut NyNodeGraphObject) -> *mut NyNodeGraphObject {
     let cp = NyNodeGraph_SubtypeNew(py::Py_TYPE(ng.cast()));
     if cp.is_null() {
@@ -631,9 +589,7 @@ pub unsafe extern "C" fn NyNodeGraph_SiblingNew(ng: *mut NyNodeGraphObject) -> *
     (*cp).is_preserving_duplicates = (*ng).is_preserving_duplicates;
     cp
 }
-check_sig!(NyNodeGraph_SiblingNew: unsafe extern "C" fn(*mut NyNodeGraphObject) -> *mut NyNodeGraphObject);
 
-#[cfg_attr(ported = "NyNodeGraph_Copy", no_mangle)]
 pub unsafe extern "C" fn NyNodeGraph_Copy(ng: *mut NyNodeGraphObject) -> *mut NyNodeGraphObject {
     let cp = NyNodeGraph_SiblingNew(ng);
     if cp.is_null() {
@@ -645,9 +601,7 @@ pub unsafe extern "C" fn NyNodeGraph_Copy(ng: *mut NyNodeGraphObject) -> *mut Ny
     }
     cp
 }
-check_sig!(NyNodeGraph_Copy: unsafe extern "C" fn(*mut NyNodeGraphObject) -> *mut NyNodeGraphObject);
 
-#[cfg_attr(ported = "NyNodeGraph_Invert", no_mangle)]
 pub unsafe extern "C" fn NyNodeGraph_Invert(ng: *mut NyNodeGraphObject) -> c_int {
     for e in edges_mut(ng) {
         std::mem::swap(&mut e.src, &mut e.tgt);
@@ -655,9 +609,7 @@ pub unsafe extern "C" fn NyNodeGraph_Invert(ng: *mut NyNodeGraphObject) -> c_int
     (*ng).is_sorted = 0;
     0
 }
-check_sig!(NyNodeGraph_Invert: unsafe extern "C" fn(*mut NyNodeGraphObject) -> c_int);
 
-#[cfg_attr(ported = "NyNodeGraph_Inverted", no_mangle)]
 pub unsafe extern "C" fn NyNodeGraph_Inverted(ng: *mut NyNodeGraphObject) -> *mut NyNodeGraphObject {
     let ob = NyNodeGraph_Copy(ng);
     if ob.is_null() {
@@ -669,10 +621,8 @@ pub unsafe extern "C" fn NyNodeGraph_Inverted(ng: *mut NyNodeGraphObject) -> *mu
     }
     ob
 }
-check_sig!(NyNodeGraph_Inverted: unsafe extern "C" fn(*mut NyNodeGraphObject) -> *mut NyNodeGraphObject);
 
 /// Exchange the contents of two graphs with the same behaviour.
-#[cfg_attr(ported = "NyNodeGraph_Swap", no_mangle)]
 pub unsafe extern "C" fn NyNodeGraph_Swap(a: *mut NyNodeGraphObject, b: *mut NyNodeGraphObject) -> c_int {
     let (a, b) = (&mut *a, &mut *b);
     if a.is_mapping != b.is_mapping || a.is_preserving_duplicates != b.is_preserving_duplicates {
@@ -686,7 +636,6 @@ pub unsafe extern "C" fn NyNodeGraph_Swap(a: *mut NyNodeGraphObject, b: *mut NyN
     std::mem::swap(&mut a.is_sorted, &mut b.is_sorted);
     0
 }
-check_sig!(NyNodeGraph_Swap: unsafe extern "C" fn(*mut NyNodeGraphObject, *mut NyNodeGraphObject) -> c_int);
 
 unsafe extern "C" fn ng_update_visit(obj: *mut PyObject, ng: *mut NyNodeGraphObject) -> c_int {
     if py::PyTuple_Check(obj) == 0 || py::PyTuple_GET_SIZE(obj) != 2 {
@@ -701,7 +650,6 @@ unsafe extern "C" fn ng_update_visit(obj: *mut PyObject, ng: *mut NyNodeGraphObj
 }
 
 /// Add the edges of `u`, an iterable of (src, tgt) pairs (e.g. a NodeGraph).
-#[cfg_attr(ported = "NyNodeGraph_Update", no_mangle)]
 pub unsafe extern "C" fn NyNodeGraph_Update(a: *mut NyNodeGraphObject, u: *mut PyObject) -> c_int {
     let mat = iterable_materialize_ordered((*a).ms, u);
     if mat.is_null() {
@@ -710,17 +658,13 @@ pub unsafe extern "C" fn NyNodeGraph_Update(a: *mut NyNodeGraphObject, u: *mut P
     let _mat = Owned(mat);
     iterable_iterate((*a).ms, mat, as_visitproc!(ng_update_visit, NyNodeGraphObject), a.cast())
 }
-check_sig!(NyNodeGraph_Update: unsafe extern "C" fn(*mut NyNodeGraphObject, *mut PyObject) -> c_int);
 
-#[cfg_attr(ported = "NyNodeGraph_New", no_mangle)]
 pub unsafe extern "C" fn NyNodeGraph_New(ms: *mut HeapycState) -> *mut NyNodeGraphObject {
     NyNodeGraph_SubtypeNew((*ms).NodeGraph_Type)
 }
-check_sig!(NyNodeGraph_New: unsafe extern "C" fn(*mut HeapycState) -> *mut NyNodeGraphObject);
 
 // ---- heapdef hooks: how HeapView sizes, traverses and relates NodeGraphs ---
 
-#[cfg_attr(ported = "nodegraph_size", no_mangle)]
 pub unsafe extern "C" fn nodegraph_size(obj: *mut PyObject) -> usize {
     let mut z = (*py::Py_TYPE(obj)).tp_basicsize as usize
         + (*obj.cast::<NyNodeGraphObject>()).allo_size as usize * size_of::<NyNodeGraphEdge>();
@@ -729,9 +673,7 @@ pub unsafe extern "C" fn nodegraph_size(obj: *mut PyObject) -> usize {
     }
     z
 }
-check_sig!(nodegraph_size: unsafe extern "C" fn(*mut PyObject) -> usize);
 
-#[cfg_attr(ported = "nodegraph_traverse", no_mangle)]
 pub unsafe extern "C" fn nodegraph_traverse(t: *mut NyHeapTraverse) -> c_int {
     let t = &*t;
     let ng = t.obj.cast::<NyNodeGraphObject>();
@@ -741,9 +683,7 @@ pub unsafe extern "C" fn nodegraph_traverse(t: *mut NyHeapTraverse) -> c_int {
     }
     0
 }
-check_sig!(nodegraph_traverse: unsafe extern "C" fn(*mut NyHeapTraverse) -> c_int);
 
-#[cfg_attr(ported = "nodegraph_relate", no_mangle)]
 pub unsafe extern "C" fn nodegraph_relate(r: *mut NyHeapRelate) -> c_int {
     let rr = &*r;
     let visit = rr.visit.expect("NULL relate visit");
@@ -757,20 +697,16 @@ pub unsafe extern "C" fn nodegraph_relate(r: *mut NyHeapRelate) -> c_int {
     }
     0
 }
-check_sig!(nodegraph_relate: unsafe extern "C" fn(*mut NyHeapRelate) -> c_int);
 
 // ---- mapping protocol -----------------------------------------------------
 
 /// mp_length: number of edges (after removing duplicates).
-#[cfg_attr(ported = "ng_length", no_mangle)]
 pub unsafe extern "C" fn ng_length(ng: *mut PyObject) -> isize {
     ng_maybesortetc(ng.cast());
     (*ng.cast::<NyNodeGraphObject>()).used_size
 }
-check_sig!(ng_length: unsafe extern "C" fn(*mut PyObject) -> isize);
 
 /// mp_subscript: the target (mapping) or tuple of targets of `obj`.
-#[cfg_attr(ported = "ng_subscript", no_mangle)]
 pub unsafe extern "C" fn ng_subscript(ng: *mut NyNodeGraphObject, obj: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         ng_maybesortetc(ng);
@@ -798,11 +734,9 @@ pub unsafe extern "C" fn ng_subscript(ng: *mut NyNodeGraphObject, obj: *mut PyOb
         ret
     })
 }
-check_sig!(ng_subscript: Method);
 
 /// mp_ass_subscript: replace the target(s) of `v` without changing the
 /// number of edges.
-#[cfg_attr(ported = "ng_ass_sub", no_mangle)]
 pub unsafe extern "C" fn ng_ass_sub(ng: *mut NyNodeGraphObject, v: *mut PyObject, w: *mut PyObject) -> c_int {
     ffi_guard(|| unsafe {
         if w.is_null() {
@@ -846,4 +780,3 @@ pub unsafe extern "C" fn ng_ass_sub(ng: *mut NyNodeGraphObject, v: *mut PyObject
         r
     })
 }
-check_sig!(ng_ass_sub: unsafe extern "C" fn(*mut NyNodeGraphObject, *mut PyObject, *mut PyObject) -> c_int);

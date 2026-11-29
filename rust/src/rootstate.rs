@@ -3,6 +3,8 @@
 use pyo3_ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::data::heapy_py314_interp_qsbr_adj;
 use crate::guard::ffi_guard;
 
 /// Holds `_PyRuntime.interpreters.mutex` (CPython's HEAD_LOCK) until dropped.
@@ -23,34 +25,28 @@ impl Drop for HeadLock {
 }
 
 /// tp_getattro of RootState. (NY_STOP_WORLD is a no-op on the GIL build.)
-#[cfg_attr(ported = "rootstate_getattr", no_mangle)]
 pub unsafe extern "C" fn rootstate_getattr(obj: *mut PyObject, name: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let _lock = HeadLock::acquire();
         rootstate_getattr_unlocked(obj, name)
     })
 }
-check_sig!(rootstate_getattr: unsafe extern "C" fn(*mut PyObject, *mut PyObject) -> *mut PyObject);
 
 /// tp_new of RootState: always the module's single instance.
-#[cfg_attr(ported = "rootstate_new", no_mangle)]
 pub unsafe extern "C" fn rootstate_new(subtype: *mut PyTypeObject, _args: *mut PyObject, _kwds: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ms: *mut HeapycState = crate::util::type_state(subtype);
         pyo3_ffi::Py_NewRef((*ms).RootState)
     })
 }
-check_sig!(rootstate_new: unsafe extern "C" fn(*mut PyTypeObject, *mut PyObject, *mut PyObject) -> *mut PyObject);
 
 /// `RootState.__dir__()`
-#[cfg_attr(ported = "rootstate_dir", no_mangle)]
 pub unsafe extern "C" fn rootstate_dir(self_: *mut PyObject, args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let _lock = HeadLock::acquire();
         rootstate_dir_unlocked(self_, args)
     })
 }
-check_sig!(rootstate_dir: unsafe extern "C" fn(*mut PyObject, *mut PyObject) -> *mut PyObject);
 
 // ---------------------------------------------------------------------------
 // RootState: the interpreter and thread states as the root of the heap.
@@ -162,26 +158,21 @@ unsafe fn frames(ts: *mut _ts) -> Vec<crate::util::Owned> {
     v
 }
 
-#[cfg_attr(ported = "rootstate_repr", no_mangle)]
 pub unsafe extern "C" fn rootstate_repr(_op: *mut PyObject) -> *mut PyObject {
     py_str("RootState")
 }
-check_sig!(rootstate_repr: unsafe extern "C" fn(*mut PyObject) -> *mut PyObject);
 
-#[cfg_attr(ported = "rootstate_dealloc", no_mangle)]
 pub unsafe extern "C" fn rootstate_dealloc(arg: *mut c_void) {
     let tp = py::Py_TYPE(arg.cast());
     ((*tp).tp_free.expect("RootState type without tp_free"))(arg);
     py::Py_DECREF(tp.cast());
 }
-check_sig!(rootstate_dealloc: unsafe extern "C" fn(*mut c_void));
 
 unsafe fn report(r: *mut NyHeapRelate, name: String) -> bool {
     ((*r).visit.expect("NULL relate visit"))(NYHR_ATTRIBUTE, py_str(&name), r) != 0
 }
 
 /// How the root state refers to r.tgt (with the HEAD lock held).
-#[cfg_attr(ported = "rootstate_relate_unlocked", no_mangle)]
 pub unsafe extern "C" fn rootstate_relate_unlocked(r: *mut NyHeapRelate) -> c_int {
     let hv = (*r).hv.cast::<NyHeapViewObject>();
     let tgt = (*r).tgt;
@@ -213,18 +204,14 @@ pub unsafe extern "C" fn rootstate_relate_unlocked(r: *mut NyHeapRelate) -> c_in
     }
     0
 }
-check_sig!(rootstate_relate_unlocked: unsafe extern "C" fn(*mut NyHeapRelate) -> c_int);
 
-#[cfg_attr(ported = "rootstate_relate", no_mangle)]
 pub unsafe extern "C" fn rootstate_relate(r: *mut NyHeapRelate) -> c_int {
     let _lock = HeadLock::acquire();
     rootstate_relate_unlocked(r)
 }
-check_sig!(rootstate_relate: unsafe extern "C" fn(*mut NyHeapRelate) -> c_int);
 
 /// Visit the interpreter and thread fields, and each thread's current
 /// frame (or the view's limitframe for the calling thread).
-#[cfg_attr(ported = "rootstate_traverse_unlocked", no_mangle)]
 pub unsafe extern "C" fn rootstate_traverse_unlocked(ta: *mut NyHeapTraverse) -> c_int {
     let (visit, arg) = ((*ta).visit, (*ta).arg);
     let hv = (*ta).hv.cast::<NyHeapViewObject>();
@@ -258,14 +245,11 @@ pub unsafe extern "C" fn rootstate_traverse_unlocked(ta: *mut NyHeapTraverse) ->
     }
     0
 }
-check_sig!(rootstate_traverse_unlocked: unsafe extern "C" fn(*mut NyHeapTraverse) -> c_int);
 
-#[cfg_attr(ported = "rootstate_traverse", no_mangle)]
 pub unsafe extern "C" fn rootstate_traverse(ta: *mut NyHeapTraverse) -> c_int {
     let _lock = HeadLock::acquire();
     rootstate_traverse_unlocked(ta)
 }
-check_sig!(rootstate_traverse: unsafe extern "C" fn(*mut NyHeapTraverse) -> c_int);
 
 unsafe fn attribute_error(msg: String) -> *mut PyObject {
     let msg = CString::new(msg).unwrap_or_default();
@@ -288,7 +272,6 @@ fn split_numbered<'a>(s: &'a str, prefix: char) -> Option<(u64, &'a str)> {
 }
 
 /// tp_getattro body (with the HEAD lock held).
-#[cfg_attr(ported = "rootstate_getattr_unlocked", no_mangle)]
 pub unsafe extern "C" fn rootstate_getattr_unlocked(_obj: *mut PyObject, name: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let s = py::PyUnicode_AsUTF8(name);
@@ -333,10 +316,8 @@ pub unsafe extern "C" fn rootstate_getattr_unlocked(_obj: *mut PyObject, name: *
         }
     })
 }
-check_sig!(rootstate_getattr_unlocked: unsafe extern "C" fn(*mut PyObject, *mut PyObject) -> *mut PyObject);
 
 /// __dir__ body (with the HEAD lock held).
-#[cfg_attr(ported = "rootstate_dir_unlocked", no_mangle)]
 pub unsafe extern "C" fn rootstate_dir_unlocked(_self: *mut PyObject, _args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let list = py::PyList_New(0);
@@ -364,4 +345,3 @@ pub unsafe extern "C" fn rootstate_dir_unlocked(_self: *mut PyObject, _args: *mu
         list
     })
 }
-check_sig!(rootstate_dir_unlocked: unsafe extern "C" fn(*mut PyObject, *mut PyObject) -> *mut PyObject);

@@ -7,15 +7,42 @@ use std::ptr::{null, null_mut};
 use pyo3_ffi as py;
 use pyo3_ffi::{PyObject, PyTypeObject, Py_hash_t};
 
-// InRelObject is defined in port.h (shared with the C callbacks).
+/// The inrel classifier's state; mimics a tuple (NYTUPLELIKE_HEAD).
+#[repr(C)]
+pub struct InRelObject {
+    head: crate::util::TupleLikeHead,
+    hv: *mut NyHeapViewObject,
+    rg: *mut NyNodeGraphObject,
+    rel: *mut NyRelationObject,
+    memokind: *mut PyObject,
+    memorel: *mut PyObject,
+    memorel_stw: *mut PyObject,
+}
 const _: () = assert!(std::mem::offset_of!(InRelObject, hv) == TUPLELIKE_ITEMS);
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_be_immutable;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_setobj;
+#[allow(unused_imports)]
+use crate::classifier::NyObjectClassifier_New;
+#[allow(unused_imports)]
+use crate::cli_rcs::hv_cli_rcs;
+#[allow(unused_imports)]
+use crate::xt::hv_extra_type;
+#[allow(unused_imports)]
+use crate::xt::hv_mutnodeset_new;
+#[allow(unused_imports)]
+use crate::iterate::iterable_iterate;
+#[allow(unused_imports)]
+use crate::iterate::iterable_materialize;
+#[allow(unused_imports)]
+use crate::data::xt_error;
 use crate::guard::ffi_guard;
 use crate::util::{new_ref, py_bool, tuplelike_new, TUPLELIKE_ITEMS};
 
 /// `Relation(kind, relator)`: tp_new.
-#[cfg_attr(ported = "rel_new", no_mangle)]
 pub unsafe extern "C" fn rel_new(type_: *mut PyTypeObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mut kind: c_int = 0;
@@ -43,10 +70,8 @@ pub unsafe extern "C" fn rel_new(type_: *mut PyTypeObject, args: *mut PyObject, 
         NyRelation_SubTypeNew(type_, kind, relator)
     })
 }
-check_sig!(rel_new: unsafe extern "C" fn(*mut PyTypeObject, *mut PyObject, *mut PyObject) -> *mut PyObject);
 
 /// tp_hash: hash of the relator mixed with the kind.
-#[cfg_attr(ported = "rel_hash", no_mangle)]
 pub unsafe extern "C" fn rel_hash(op: *mut NyRelationObject) -> Py_hash_t {
     ffi_guard(|| unsafe {
         let x = py::PyObject_Hash((*op).relator);
@@ -59,10 +84,8 @@ pub unsafe extern "C" fn rel_hash(op: *mut NyRelationObject) -> Py_hash_t {
         }
     })
 }
-check_sig!(rel_hash: unsafe extern "C" fn(*mut NyRelationObject) -> Py_hash_t);
 
 /// tp_richcompare: by kind, then by relator.
-#[cfg_attr(ported = "rel_richcompare", no_mangle)]
 pub unsafe extern "C" fn rel_richcompare(v: *mut PyObject, w: *mut PyObject, op: c_int) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ms: *mut HeapycState = crate::util::type_state(py::Py_TYPE(v));
@@ -86,11 +109,9 @@ pub unsafe extern "C" fn rel_richcompare(v: *mut PyObject, w: *mut PyObject, op:
         py::PyObject_RichCompare(vr.relator, wr.relator, op)
     })
 }
-check_sig!(rel_richcompare: unsafe extern "C" fn(*mut PyObject, *mut PyObject, c_int) -> *mut PyObject);
 
 /// `HV.cli_inrel(referrers, memokind, memorel, memorel_stw)`: classifier by
 /// incoming relations.
-#[cfg_attr(ported = "hv_cli_inrel", no_mangle)]
 pub unsafe extern "C" fn hv_cli_inrel(hv: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ms = (*hv).ms;
@@ -134,13 +155,11 @@ pub unsafe extern "C" fn hv_cli_inrel(hv: *mut NyHeapViewObject, args: *mut PyOb
         r
     })
 }
-check_sig!(hv_cli_inrel: crate::hv_cli::CliCtor);
 
 // ---- Relation construction and type slots ----------------------------------
 
 type Visit = Option<unsafe extern "C" fn(*mut PyObject, *mut std::ffi::c_void) -> c_int>;
 
-#[cfg_attr(ported = "NyRelation_SubTypeNew", no_mangle)]
 pub unsafe extern "C" fn NyRelation_SubTypeNew(type_: *mut PyTypeObject, kind: c_int, relator: *mut PyObject) -> *mut PyObject {
     let rel = ((*type_).tp_alloc.expect("Relation type without tp_alloc"))(type_, 1).cast::<NyRelationObject>();
     if rel.is_null() {
@@ -150,15 +169,11 @@ pub unsafe extern "C" fn NyRelation_SubTypeNew(type_: *mut PyTypeObject, kind: c
     (*rel).relator = py::Py_NewRef(if relator.is_null() { py::Py_None() } else { relator });
     rel.cast()
 }
-check_sig!(NyRelation_SubTypeNew: unsafe extern "C" fn(*mut PyTypeObject, c_int, *mut PyObject) -> *mut PyObject);
 
-#[cfg_attr(ported = "NyRelation_New", no_mangle)]
 pub unsafe extern "C" fn NyRelation_New(ms: *mut HeapycState, kind: c_int, relator: *mut PyObject) -> *mut NyRelationObject {
     NyRelation_SubTypeNew((*ms).Relation_Type, kind, relator).cast()
 }
-check_sig!(NyRelation_New: unsafe extern "C" fn(*mut HeapycState, c_int, *mut PyObject) -> *mut NyRelationObject);
 
-#[cfg_attr(ported = "rel_dealloc", no_mangle)]
 pub unsafe extern "C" fn rel_dealloc(op: *mut NyRelationObject) {
     let tp = py::Py_TYPE(op.cast());
     py::PyObject_GC_UnTrack(op.cast());
@@ -166,22 +181,17 @@ pub unsafe extern "C" fn rel_dealloc(op: *mut NyRelationObject) {
     ((*tp).tp_free.expect("Relation type without tp_free"))(op.cast());
     py::Py_DECREF(tp.cast());
 }
-check_sig!(rel_dealloc: unsafe extern "C" fn(*mut NyRelationObject));
 
-#[cfg_attr(ported = "rel_traverse", no_mangle)]
 pub unsafe extern "C" fn rel_traverse(op: *mut NyRelationObject, visit: Visit, arg: *mut std::ffi::c_void) -> c_int {
     visit!(visit, arg, py::Py_TYPE(op.cast()));
     visit!(visit, arg, (*op).relator);
     0
 }
-check_sig!(rel_traverse: unsafe extern "C" fn(*mut NyRelationObject, Visit, *mut std::ffi::c_void) -> c_int);
 
-#[cfg_attr(ported = "rel_clear", no_mangle)]
 pub unsafe extern "C" fn rel_clear(op: *mut NyRelationObject) -> c_int {
     py::Py_XDECREF(std::mem::replace(&mut (*op).relator, null_mut()));
     0
 }
-check_sig!(rel_clear: unsafe extern "C" fn(*mut NyRelationObject) -> c_int);
 
 // ---- the inrel classifier ------------------------------------------------
 

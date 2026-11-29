@@ -11,7 +11,6 @@
 #include "stoptheworld.h"
 #include "nodegraph.h"
 #include "utils.h"
-#include "port.h"
 
 PyDoc_STRVAR(cli_doc,
 "This is the type of objects created by the hv_cli_* factory methods of\n"
@@ -19,15 +18,8 @@ PyDoc_STRVAR(cli_doc,
 "different kinds of classifiers that are supported.\n"
 );
 
-/* NyObjectClassifier_Compare: ported to Rust (rust/src/classifier.rs). While NY_RUST_NyObjectClassifier_Compare is defined
-   (PORTED in rust/build.rs) this C version is compiled as NyObjectClassifier_Compare_c. */
-#ifdef NY_RUST_NyObjectClassifier_Compare
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 int
-NY_C_NAME(NyObjectClassifier_Compare)(NyObjectClassifierObject *cli, PyObject *a, PyObject *b, int cmp)
+NyObjectClassifier_Compare(NyObjectClassifierObject *cli, PyObject *a, PyObject *b, int cmp)
 {
     /* This may in principle support more comparisions than the Python ones,
        hence the use of separate code definitions.
@@ -54,17 +46,9 @@ NY_C_NAME(NyObjectClassifier_Compare)(NyObjectClassifierObject *cli, PyObject *a
         return -1;
     }
 }
-#undef NY_C_NAME
 
-/* cli_dealloc: ported to Rust (rust/src/classifier.rs). While NY_RUST_cli_dealloc is defined
-   (PORTED in rust/build.rs) this C version is compiled as cli_dealloc_c. */
-#ifdef NY_RUST_cli_dealloc
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-void
-NY_C_NAME(cli_dealloc)(NyObjectClassifierObject *op)
+static void
+cli_dealloc(NyObjectClassifierObject *op)
 {
     PyTypeObject *tp = Py_TYPE(op);
     PyObject_GC_UnTrack(op);
@@ -74,39 +58,22 @@ NY_C_NAME(cli_dealloc)(NyObjectClassifierObject *op)
     Py_CLEAR(tp);
     Py_TRASHCAN_END
 }
-#undef NY_C_NAME
 
-/* cli_traverse: ported to Rust (rust/src/classifier.rs). While NY_RUST_cli_traverse is defined
-   (PORTED in rust/build.rs) this C version is compiled as cli_traverse_c. */
-#ifdef NY_RUST_cli_traverse
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-int
-NY_C_NAME(cli_traverse)(NyObjectClassifierObject *op, visitproc visit, void *arg)
+static int
+cli_traverse(NyObjectClassifierObject *op, visitproc visit, void *arg)
 {
     Py_VISIT(Py_TYPE(op));
     Py_VISIT(op->self);
     return 0;
 }
-#undef NY_C_NAME
 
 
-/* cli_clear: ported to Rust (rust/src/classifier.rs). While NY_RUST_cli_clear is defined
-   (PORTED in rust/build.rs) this C version is compiled as cli_clear_c. */
-#ifdef NY_RUST_cli_clear
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-int
-NY_C_NAME(cli_clear)(NyObjectClassifierObject *op)
+static int
+cli_clear(NyObjectClassifierObject *op)
 {
     Py_CLEAR(op->self);
     return 0;
 }
-#undef NY_C_NAME
 
 PyDoc_STRVAR(cli_classify_doc,
 "C.classify(object) -> object\n"
@@ -116,20 +83,12 @@ PyDoc_STRVAR(cli_classify_doc,
 "The object is classified by C, to get its kind which is then returned."
 );
 
-/* cli_classify: ported to Rust (rust/src/classifier.rs). While NY_RUST_cli_classify is defined
-   (PORTED in rust/build.rs) this C version is compiled as cli_classify_c. */
-#ifdef NY_RUST_cli_classify
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-PyObject *
-NY_C_NAME(cli_classify)(NyObjectClassifierObject *self, PyObject *object)
+static PyObject *
+cli_classify(NyObjectClassifierObject *self, PyObject *object)
 {
     struct HeapycState *ms = NyType_AssertModuleState(Py_TYPE(self), &heapyc_def);
     return self->def->classify(ms, self->self, object);
 }
-#undef NY_C_NAME
 
 
 typedef struct {
@@ -186,15 +145,8 @@ Err:
     return -1;
 }
 
-/* cli_partition: ported to Rust (rust/src/classifier.rs). While NY_RUST_cli_partition is defined
-   (PORTED in rust/build.rs) this C version is compiled as cli_partition_c. */
-#ifdef NY_RUST_cli_partition
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-PyObject *
-NY_C_NAME(cli_partition)(NyObjectClassifierObject *self, PyObject *args)
+static PyObject *
+cli_partition(NyObjectClassifierObject *self, PyObject *args)
 {
     struct HeapycState *ms = NyType_AssertModuleState(Py_TYPE(self), &heapyc_def);
     PATravArg ta;
@@ -220,7 +172,6 @@ Err:
     Py_CLEAR(mat);
     return NULL;
 }
-#undef NY_C_NAME
 
 static int
 cli_epartition_iter(PyObject *obj, PATravArg *ta)
@@ -237,15 +188,8 @@ cli_epartition_iter(PyObject *obj, PATravArg *ta)
     return 0;
 }
 
-/* cli_epartition: ported to Rust (rust/src/classifier.rs). While NY_RUST_cli_epartition is defined
-   (PORTED in rust/build.rs) this C version is compiled as cli_epartition_c. */
-#ifdef NY_RUST_cli_epartition
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-PyObject *
-NY_C_NAME(cli_epartition)(NyObjectClassifierObject *self, PyObject *iterable)
+static PyObject *
+cli_epartition(NyObjectClassifierObject *self, PyObject *iterable)
 {
     struct HeapycState *ms = NyType_AssertModuleState(Py_TYPE(self), &heapyc_def);
     PATravArg ta;
@@ -268,7 +212,6 @@ Err:
     Py_CLEAR(mat);
     return NULL;
 }
-#undef NY_C_NAME
 
 PyDoc_STRVAR(cli_select_doc,
 "C.select(X:iterable, kind:object, cmp:string) -> list\n"
@@ -338,15 +281,8 @@ static const char *cmp_strings[] = {
     NULL
 };
 
-/* cli_cmp_as_int: ported to Rust (rust/src/classifier.rs). While NY_RUST_cli_cmp_as_int is defined
-   (PORTED in rust/build.rs) this C version is compiled as cli_cmp_as_int_c. */
-#ifdef NY_RUST_cli_cmp_as_int
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 int
-NY_C_NAME(cli_cmp_as_int)(PyObject *cmp)
+cli_cmp_as_int(PyObject *cmp)
 {
     const char *s, *c;
     int i;
@@ -364,17 +300,9 @@ NY_C_NAME(cli_cmp_as_int)(PyObject *cmp)
     PyErr_SetString(PyExc_ValueError, "Compare argument must be one of < <= == != > >=");
     return -1;
 }
-#undef NY_C_NAME
 
-/* cli_select: ported to Rust (rust/src/classifier.rs). While NY_RUST_cli_select is defined
-   (PORTED in rust/build.rs) this C version is compiled as cli_select_c. */
-#ifdef NY_RUST_cli_select
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-PyObject *
-NY_C_NAME(cli_select)(NyObjectClassifierObject *self, PyObject *args)
+static PyObject *
+cli_select(NyObjectClassifierObject *self, PyObject *args)
 {
     struct HeapycState *ms = NyType_AssertModuleState(Py_TYPE(self), &heapyc_def);
     SELTravArg ta;
@@ -423,7 +351,6 @@ err_kind:
     Py_CLEAR(ta.kind);
     return NULL;
 }
-#undef NY_C_NAME
 
 
 
@@ -465,15 +392,8 @@ PyType_Spec NyObjectClassifier_Spec = {
     .slots     = cli_slots,
 };
 
-/* NyObjectClassifier_New: ported to Rust (rust/src/classifier.rs). While NY_RUST_NyObjectClassifier_New is defined
-   (PORTED in rust/build.rs) this C version is compiled as NyObjectClassifier_New_c. */
-#ifdef NY_RUST_NyObjectClassifier_New
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 PyObject *
-NY_C_NAME(NyObjectClassifier_New)(struct HeapycState *ms, PyObject *self, NyObjectClassifierDef *def)
+NyObjectClassifier_New(struct HeapycState *ms, PyObject *self, NyObjectClassifierDef *def)
 {
     NyObjectClassifierObject *op;
     op = PyObject_GC_New(NyObjectClassifierObject, ms->ObjectClassifier_Type);
@@ -484,4 +404,3 @@ NY_C_NAME(NyObjectClassifier_New)(struct HeapycState *ms, PyObject *self, NyObje
     PyObject_GC_Track(op);
     return (PyObject *)op;
 }
-#undef NY_C_NAME

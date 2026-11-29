@@ -9,8 +9,10 @@ use pyo3_ffi as py;
 use pyo3_ffi::{PyObject, Py_hash_t};
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::classifier::NyObjectClassifier_New;
 use crate::guard::ffi_guard;
-use crate::hv_cli::{classifier_def, classify, memo_setdefault, memoized_kind, CliCtor};
+use crate::hv_cli::{classifier_def, classify, memo_setdefault, memoized_kind};
 use crate::util::{py_bool, tuplelike_new, TupleLikeHead, TUPLELIKE_ITEMS};
 
 #[repr(C)]
@@ -107,7 +109,6 @@ static mut HV_CLI_AND_DEF: NyObjectClassifierDef = classifier_def(
 
 /// `HV.cli_and(classifiers, memo)`: kind is the tuple of the kinds given by
 /// each classifier.
-#[cfg_attr(ported = "hv_cli_and", no_mangle)]
 pub unsafe extern "C" fn hv_cli_and(hv: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mut classifiers: *mut PyObject = null_mut();
@@ -143,10 +144,8 @@ pub unsafe extern "C" fn hv_cli_and(hv: *mut NyHeapViewObject, args: *mut PyObje
         r
     })
 }
-check_sig!(hv_cli_and: CliCtor);
 
 /// tp_hash of NodeTuple: combines the item addresses.
-#[cfg_attr(ported = "nodetuple_hash", no_mangle)]
 pub unsafe extern "C" fn nodetuple_hash(v: *mut PyTupleObject) -> Py_hash_t {
     let items = items(v.cast());
     let mut x: Py_hash_t = 0x436587;
@@ -160,10 +159,8 @@ pub unsafe extern "C" fn nodetuple_hash(v: *mut PyTupleObject) -> Py_hash_t {
         x
     }
 }
-check_sig!(nodetuple_hash: unsafe extern "C" fn(*mut PyTupleObject) -> Py_hash_t);
 
 /// tp_richcompare of NodeTuple: lexicographic on item addresses, then length.
-#[cfg_attr(ported = "nodetuple_richcompare", no_mangle)]
 pub unsafe extern "C" fn nodetuple_richcompare(v: *mut PyObject, w: *mut PyObject, op: c_int) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ms: *mut HeapycState = crate::util::type_state(py::Py_TYPE(v));
@@ -196,13 +193,10 @@ pub unsafe extern "C" fn nodetuple_richcompare(v: *mut PyObject, w: *mut PyObjec
         py_bool(cmp)
     })
 }
-check_sig!(nodetuple_richcompare: unsafe extern "C" fn(*mut PyObject, *mut PyObject, c_int) -> *mut PyObject);
 
 /// tp_traverse of NodeTuple: its type, then the tuple items.
-#[cfg_attr(ported = "nodetuple_traverse", no_mangle)]
 pub unsafe extern "C" fn nodetuple_traverse(o: *mut PyObject, visit: Option<unsafe extern "C" fn(*mut PyObject, *mut std::ffi::c_void) -> c_int>, arg: *mut std::ffi::c_void) -> c_int {
     visit!(visit, arg, py::Py_TYPE(o));
     let trav = py::PyTuple_Type.tp_traverse.expect("tuple without tp_traverse");
     trav(o, crate::util::visitproc_of(visit), arg)
 }
-check_sig!(nodetuple_traverse: unsafe extern "C" fn(*mut PyObject, Option<unsafe extern "C" fn(*mut PyObject, *mut std::ffi::c_void) -> c_int>, *mut std::ffi::c_void) -> c_int);

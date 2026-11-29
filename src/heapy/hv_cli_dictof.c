@@ -95,15 +95,8 @@ hv_cli_dictof_update_rec(PyObject *obj, DictofTravArg *ta) {
     return 0;
 }
 
-/* hv_cli_dictof_update: ported to Rust (rust/src/cli_dictof.rs). While NY_RUST_hv_cli_dictof_update is defined
-   (PORTED in rust/build.rs) this C version is compiled as hv_cli_dictof_update_c. */
-#ifdef NY_RUST_hv_cli_dictof_update
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 int
-NY_C_NAME(hv_cli_dictof_update)(NyHeapViewObject *hv, NyNodeGraphObject *rg)
+hv_cli_dictof_update(NyHeapViewObject *hv, NyNodeGraphObject *rg)
 {
     NY_ASSERT_WORLD_RUNNING(); /* PyObject_CallFunctionObjArgs */
     DictofTravArg ta;
@@ -172,7 +165,6 @@ err:
     Py_CLEAR(lists[1]);
     return result;
 }
-#undef NY_C_NAME
 
 static int
 hv_cli_dictof_rebuild(struct HeapycState *ms, DictofObject *self)
@@ -269,15 +261,8 @@ static NyObjectClassifierDef hv_cli_dictof_def = {
     (modstatebinaryfunc)hv_cli_dictof_memoized_kind,
 };
 
-/* hv_cli_dictof: ported to Rust (rust/src/cli_dictof.rs). While NY_RUST_hv_cli_dictof is defined
-   (PORTED in rust/build.rs) this C version is compiled as hv_cli_dictof_c. */
-#ifdef NY_RUST_hv_cli_dictof
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 PyObject *
-NY_C_NAME(hv_cli_dictof)(NyHeapViewObject *self, PyObject *args)
+hv_cli_dictof(NyHeapViewObject *self, PyObject *args)
 {
     PyObject *r;
     DictofObject *s, tmp;
@@ -302,4 +287,3 @@ NY_C_NAME(hv_cli_dictof)(NyHeapViewObject *self, PyObject *args)
     Py_CLEAR(s);
     return r;
 }
-#undef NY_C_NAME

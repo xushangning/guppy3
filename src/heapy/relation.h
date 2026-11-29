@@ -1,6 +1,6 @@
 #ifndef Ny_RELATION_H
 
-typedef struct NyRelationObject {
+typedef struct {
     PyObject_HEAD
     int kind;
     PyObject *relator;

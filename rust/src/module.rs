@@ -3,24 +3,34 @@
 use pyo3_ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::data::NyStdTypes_init;
+#[allow(unused_imports)]
+use crate::data::dlptr__PyObject_DebugMallocStats;
+#[allow(unused_imports)]
+use crate::data::dlptr__Py_RefTotal;
+#[allow(unused_imports)]
+use crate::data::dlptr_malloc_stats;
+#[allow(unused_imports)]
+use crate::sets::import_sets;
+#[allow(unused_imports)]
+use crate::data::rootstate_init;
+#[allow(unused_imports)]
+use crate::data::xmemstats_init;
 use crate::guard::ffi_guard;
 use crate::util::{none, py_bool};
 
-type ModuleFn = unsafe extern "C" fn(*mut PyObject, *mut PyObject) -> *mut PyObject;
 
 /// `has_deferred_refcount(obj)`: always False on the GIL build.
-#[cfg_attr(ported = "hp_has_deferred_refcount", no_mangle)]
 pub unsafe extern "C" fn hp_has_deferred_refcount(_self: *mut PyObject, _op: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe { py_bool(false) })
 }
-check_sig!(hp_has_deferred_refcount: ModuleFn);
 
 const RULE: &str = "======================================================================\n";
 
 /// `xmemstats()`: print the memory statistics this system provides to stderr.
 /// The C functions found at module init (xmemstats.c) print to C's stderr,
 /// which is unbuffered like Rust's, so the output stays in order.
-#[cfg_attr(ported = "hp_xmemstats", no_mangle)]
 pub unsafe extern "C" fn hp_xmemstats(_self: *mut PyObject, _args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         if let Some(stats) = dlptr__PyObject_DebugMallocStats {
@@ -41,7 +51,6 @@ pub unsafe extern "C" fn hp_xmemstats(_self: *mut PyObject, _args: *mut PyObject
         none()
     })
 }
-check_sig!(hp_xmemstats: ModuleFn);
 
 // ---- module state and initialization ---------------------------------------
 
@@ -73,7 +82,6 @@ unsafe fn state_refs(ms: *mut HeapycState) -> [*mut *mut PyObject; 12] {
     ]
 }
 
-#[cfg_attr(ported = "module_gc_traverse", no_mangle)]
 pub unsafe extern "C" fn module_gc_traverse(
     m: *mut PyObject,
     visit: Option<unsafe extern "C" fn(*mut PyObject, *mut c_void) -> c_int>,
@@ -91,22 +99,17 @@ pub unsafe extern "C" fn module_gc_traverse(
     }
     0
 }
-check_sig!(module_gc_traverse: unsafe extern "C" fn(*mut PyObject, Option<unsafe extern "C" fn(*mut PyObject, *mut c_void) -> c_int>, *mut c_void) -> c_int);
 
-#[cfg_attr(ported = "module_gc_clear", no_mangle)]
 pub unsafe extern "C" fn module_gc_clear(m: *mut PyObject) -> c_int {
     for p in state_refs(state(m)) {
         py::Py_XDECREF(std::mem::replace(&mut *p, null_mut()));
     }
     0
 }
-check_sig!(module_gc_clear: unsafe extern "C" fn(*mut PyObject) -> c_int);
 
-#[cfg_attr(ported = "module_free", no_mangle)]
 pub unsafe extern "C" fn module_free(m: *mut c_void) {
     module_gc_clear(m.cast());
 }
-check_sig!(module_free: unsafe extern "C" fn(*mut c_void));
 
 /// Create a type from `spec` (NyModule_AddTypeWithSpec): optionally add it
 /// to the module, and store a reference in `*state`.
@@ -129,7 +132,6 @@ unsafe fn add_type_with_spec(m: *mut PyObject, spec: *mut PyType_Spec, bases: *m
 
 /// Py_mod_exec: import setsc, create the types and singletons, and fill in
 /// heapyc's own heap definitions.
-#[cfg_attr(ported = "module_exec", no_mangle)]
 pub unsafe extern "C" fn module_exec(m: *mut PyObject) -> c_int {
     ffi_guard(|| unsafe {
         let ms = state(m);
@@ -193,4 +195,3 @@ pub unsafe extern "C" fn module_exec(m: *mut PyObject) -> c_int {
         0
     })
 }
-check_sig!(module_exec: unsafe extern "C" fn(*mut PyObject) -> c_int);

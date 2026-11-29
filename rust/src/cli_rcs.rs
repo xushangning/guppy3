@@ -8,8 +8,22 @@ use pyo3_ffi as py;
 use pyo3_ffi::PyObject;
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_be_immutable;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_iterate;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_setobj;
+#[allow(unused_imports)]
+use crate::classifier::NyObjectClassifier_New;
+#[allow(unused_imports)]
+use crate::xt::hv_mutnodeset_new;
+#[allow(unused_imports)]
+use crate::iterate::iterable_iterate;
+#[allow(unused_imports)]
+use crate::iterate::iterable_materialize;
 use crate::guard::ffi_guard;
-use crate::hv_cli::{classifier_def, classify, memo_setdefault, CliCtor};
+use crate::hv_cli::{classifier_def, classify, memo_setdefault};
 use crate::util::{new_ref, tuplelike_new, Owned, TupleLikeHead, TUPLELIKE_ITEMS};
 
 #[repr(C)]
@@ -142,7 +156,6 @@ static mut HV_CLI_RCS_DEF: NyObjectClassifierDef = classifier_def(
 );
 
 /// `HV.cli_rcs(referrers, classifier, memo)`
-#[cfg_attr(ported = "hv_cli_rcs", no_mangle)]
 pub unsafe extern "C" fn hv_cli_rcs(hv: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ms = (*hv).ms;
@@ -175,4 +188,3 @@ pub unsafe extern "C" fn hv_cli_rcs(hv: *mut NyHeapViewObject, args: *mut PyObje
         r
     })
 }
-check_sig!(hv_cli_rcs: CliCtor);

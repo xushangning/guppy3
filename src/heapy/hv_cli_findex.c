@@ -88,15 +88,8 @@ static NyObjectClassifierDef hv_cli_findex_def = {
     hv_cli_findex_le,
 };
 
-/* hv_cli_findex: ported to Rust (rust/src/cli_findex.rs). While NY_RUST_hv_cli_findex is defined
-   (PORTED in rust/build.rs) this C version is compiled as hv_cli_findex_c. */
-#ifdef NY_RUST_hv_cli_findex
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 PyObject *
-NY_C_NAME(hv_cli_findex)(NyHeapViewObject *hv, PyObject *args)
+hv_cli_findex(NyHeapViewObject *hv, PyObject *args)
 {
     PyObject *r = NULL;
     FindexObject *s, tmp;
@@ -162,4 +155,3 @@ err:
     Py_CLEAR(s);
     return r;
 }
-#undef NY_C_NAME

@@ -21,7 +21,6 @@
 #include "../src/heapy/stoptheworld.h"
 #include "../src/heapy/worklist.h"
 #include "../src/heapy/xmemstats.h"
-#include "../src/heapy/port.h"
 
 #define Py_BUILD_CORE 1
 #include <internal/pycore_interp_structs.h>

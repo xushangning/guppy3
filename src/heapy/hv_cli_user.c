@@ -67,15 +67,8 @@ static NyObjectClassifierDef hv_cli_user_def = {
 
 
 
-/* hv_cli_user_defined: ported to Rust (rust/src/cli_user.rs). While NY_RUST_hv_cli_user_defined is defined
-   (PORTED in rust/build.rs) this C version is compiled as hv_cli_user_defined_c. */
-#ifdef NY_RUST_hv_cli_user_defined
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 PyObject *
-NY_C_NAME(hv_cli_user_defined)(NyHeapViewObject *self, PyObject *args, PyObject *kwds)
+hv_cli_user_defined(NyHeapViewObject *self, PyObject *args, PyObject *kwds)
 {
     static char *kwlist[] = {"cond_cli", "cond_kind", "classify", "memoized_kind", NULL};
     UserObject *s, tmp;
@@ -100,4 +93,3 @@ NY_C_NAME(hv_cli_user_defined)(NyHeapViewObject *self, PyObject *args, PyObject 
     Py_CLEAR(s);
     return r;
 }
-#undef NY_C_NAME

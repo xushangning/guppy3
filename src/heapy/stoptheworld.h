@@ -65,9 +65,4 @@ extern Ny_thread_local int _world_stopped;
 
 #endif
 
-/* Function forms of the macros above, for Rust (bindgen wraps static inline
-   functions; it cannot see macros). */
-static inline void NyStopWorld(void) { NY_STOP_WORLD(); }
-static inline void NyStartWorld(void) { NY_START_WORLD(); }
-
 #endif /* NY_STOPTHEWORLD_H */

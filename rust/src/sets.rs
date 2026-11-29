@@ -17,7 +17,6 @@ unsafe fn exports() -> &'static NyNodeSet_Exports {
 }
 
 /// Import the setsc capsule; called from the module's exec slot.
-#[cfg_attr(ported = "import_sets", no_mangle)]
 pub unsafe extern "C" fn import_sets(ms: *mut HeapycState) -> c_int {
     ffi_guard(|| unsafe {
         let e = py::PyCapsule_Import(c"guppy.sets.setsc.NyNodeSet_Exports".as_ptr(), 0).cast::<NyNodeSet_Exports>();
@@ -29,17 +28,14 @@ pub unsafe extern "C" fn import_sets(ms: *mut HeapycState) -> c_int {
         0
     })
 }
-check_sig!(import_sets: unsafe extern "C" fn(*mut HeapycState) -> c_int);
 
 /// Define `name(args) -> ret` forwarding to the exported setsc function.
 macro_rules! forward {
     ($(#[$doc:meta])* $cfg:literal $name:ident => $field:ident ( $($arg:ident : $ty:ty),* ) -> $ret:ty) => {
         $(#[$doc])*
-        #[cfg_attr(ported = $cfg, no_mangle)]
         pub unsafe extern "C" fn $name($($arg: $ty),*) -> $ret {
             (exports().$field.expect(concat!("setsc lacks ", stringify!($field))))($($arg),*)
         }
-        check_sig!($name: unsafe extern "C" fn($($ty),*) -> $ret);
     };
 }
 

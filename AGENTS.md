@@ -1,8 +1,8 @@
 # Developing guppy3's Rust port of heapyc
 
 `guppy.heapy.heapyc` is implemented in Rust (`rust/`). The original C
-(`src/heapy/`) is still compiled as a reference version of every function
-and data item. `guppy.sets.setsc` is still a plain C extension.
+(`src/heapy/`) is kept unmodified from upstream as a reference; it is not
+compiled. `guppy.sets.setsc` is still a plain C extension.
 
 Target: CPython 3.14, GIL build, Linux. Free-threaded builds, other Python
 versions, Windows and macOS are out of scope.
@@ -15,9 +15,8 @@ versions, Windows and macOS are out of scope.
 | `rust/src/tables.rs` | Docstrings, method/member/getset/slot tables, type specs |
 | `rust/src/data.rs` | Module definition and other shared data; init routines |
 | `rust/src/ffi.rs` | bindgen output (CPython 3.14 internals + guppy headers) |
-| `rust/build.rs` | bindgen, compiling the C, and the `PORTED` list |
+| `rust/build.rs` | bindgen and the wrappers for CPython's `static inline` helpers |
 | `rust/wrapper.h` | Headers bindgen reads |
-| `src/heapy/port.h` | Prototypes and structs shared by C and Rust that used to be private to one C file |
 | `rust/tools/gen_tables.py` | Generated the first `tables.rs` from the C |
 | `rust/tools/v314.py` | Prints a C file with its version `#if`s resolved for 3.14 (useful for reading the C) |
 
@@ -44,41 +43,16 @@ python -c 'from guppy import hpy, heapy; hpy().test(); heapy.heapyc.xmemstats()'
 - **Debug assertions are on in every profile**, mirroring the C build's `-UNDEBUG`.
 - **CI** (`.github/workflows/workflow.yml`) runs on pull requests and pushes to `master`: Linux / 3.14, tracemalloc on and off, from a checkout and from the sdist.
 
-## How C and Rust coexist
-
-Every item keeps its C name and C signature. `PORTED` in `rust/build.rs` lists the items Rust provides:
-
-- **Rust side:** the item is declared `#[cfg_attr(ported = "name", no_mangle)]`. It is exported under the C name only while listed.
-- **C side:** the definition is wrapped like this:
-  ```c
-  #ifdef NY_RUST_name
-  # define NY_C_NAME(name) name##_c
-  #else
-  # define NY_C_NAME(name) name
-  #endif
-  PyObject *
-  NY_C_NAME(name)(...)
-  {...}
-  #undef NY_C_NAME
-  ```
-  `build.rs` defines `NY_RUST_<name>` for listed items, so the C copy compiles as `name_c`. The linker then drops it as unused.
-- **Switching an item back to C:** remove its name from `PORTED`.
-- **Checking all of C:** empty `PORTED` and run the tests; this must keep passing.
-- **References between items go through C names.** Rust refers to other items through `crate::ffi::<name>`, and the tables do too. A switch therefore applies to every caller, C or Rust.
-- **Exceptions:**
-  - `rootstate_init` and `rootstate_getattr_unlocked` switch back together. The C init prepares the table the C getattr reads.
-  - The RootState field lists exist twice: in `rootstate.rs` (`interp_fields`, `thread_fields`) and in `rootstate.c`. Change both.
-
 ## Changing or adding code
 
-1. **Signatures:** declare the C prototype in a guppy header, usually `src/heapy/port.h`. bindgen then emits it into `ffi`.
-2. **Write the Rust:**
-   - Use `#[cfg_attr(ported = "name", no_mangle)] pub unsafe extern "C" fn name(...)`.
-   - Wrap the body in `ffi_guard(|| unsafe { ... })` (`guard.rs`) so a panic becomes a `SystemError` instead of unwinding into C.
-   - Follow CPython's conventions: NULL or -1 with an exception set, new versus borrowed references.
-3. **Add `check_sig!(name: <fn type>);`** after the definition. It fails to compile if the Rust signature and the C prototype differ.
-4. **Add the name to `PORTED`** and wrap the C definition in `NY_C_NAME` as shown above.
-5. **Build and run the gate tests,** then the full suite, then the full suite with `PORTED` emptied.
+- Upstream headers under `src/heapy` and `src/sets` are read by bindgen for the
+  structs Rust shares with them; don't edit them. Structs that were private to
+  a C file are defined in Rust.
+- Callbacks handed to CPython or setsc are `unsafe extern "C" fn`s whose body
+  is wrapped in `ffi_guard(|| unsafe { ... })` (`guard.rs`), so a panic becomes
+  a `SystemError` instead of unwinding into C.
+- Follow CPython's conventions: NULL or -1 with an exception set, new versus
+  borrowed references.
 
 ## Useful helpers
 

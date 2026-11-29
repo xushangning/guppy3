@@ -1,7 +1,6 @@
 //! Shared data of heapyc that is not a table of the type objects: the module
 //! definition, the error ExtraType, the builtin-type heap definitions, the
-//! horizon registry and the symbols found at init. Each is exported under
-//! its C name (when listed in PORTED), so the remaining C code shares it.
+//! horizon registry and the symbols found at init.
 #![allow(non_upper_case_globals)]
 
 use std::ffi::{c_char, c_int, c_void};
@@ -23,7 +22,7 @@ macro_rules! fnptr {
 // ---- the module ----------------------------------------------------------------
 
 static mut module_slots: [py::PyModuleDef_Slot; 4] = [
-    py::PyModuleDef_Slot { slot: py::Py_mod_exec, value: ffi::module_exec as *mut c_void },
+    py::PyModuleDef_Slot { slot: py::Py_mod_exec, value: crate::module::module_exec as *mut c_void },
     py::PyModuleDef_Slot { slot: py::Py_mod_multiple_interpreters, value: py::Py_MOD_PER_INTERPRETER_GIL_SUPPORTED },
     py::PyModuleDef_Slot { slot: py::Py_mod_gil, value: py::Py_MOD_GIL_NOT_USED },
     py::PyModuleDef_Slot { slot: 0, value: null_mut() },
@@ -31,7 +30,6 @@ static mut module_slots: [py::PyModuleDef_Slot; 4] = [
 
 /// The module definition. Types find their module (and its state) by it,
 /// so the C and Rust code must share this one object.
-#[cfg_attr(ported = "heapyc_def", no_mangle)]
 pub static mut heapyc_def: py::PyModuleDef = py::PyModuleDef {
     m_base: py::PyModuleDef_HEAD_INIT,
     m_name: c"heapyc".as_ptr(),
@@ -39,20 +37,19 @@ pub static mut heapyc_def: py::PyModuleDef = py::PyModuleDef {
     m_size: size_of::<ffi::HeapycState>() as isize,
     m_methods: (&raw mut module_methods).cast(),
     m_slots: (&raw mut module_slots).cast(),
-    m_traverse: Some(fnptr!(ffi::module_gc_traverse)),
-    m_clear: Some(fnptr!(ffi::module_gc_clear)),
-    m_free: Some(fnptr!(ffi::module_free)),
+    m_traverse: Some(fnptr!(crate::module::module_gc_traverse)),
+    m_clear: Some(fnptr!(crate::module::module_gc_clear)),
+    m_free: Some(fnptr!(crate::module::module_free)),
 };
 
 // ---- ExtraType returned on errors ---------------------------------------------------
 
 /// The ExtraType hv_extra_type returns on failure: every operation fails.
-#[cfg_attr(ported = "xt_error", no_mangle)]
 pub static mut xt_error: ffi::ExtraType = ffi::ExtraType {
     xt_type: null_mut(),
-    xt_size: Some(fnptr!(ffi::xt_error_size)),
-    xt_traverse: Some(fnptr!(ffi::xt_error_traverse)),
-    xt_relate: Some(fnptr!(ffi::xt_error_relate)),
+    xt_size: Some(fnptr!(crate::xt::xt_error_size)),
+    xt_traverse: Some(fnptr!(crate::xt::xt_error_traverse)),
+    xt_relate: Some(fnptr!(crate::xt::xt_error_relate)),
     xt_next: null_mut(),
     xt_base: null_mut(),
     xt_he_xt: null_mut(),
@@ -81,43 +78,37 @@ const fn heapdef(traverse: Option<unsafe extern "C" fn(*mut ffi::NyHeapTraverse)
 
 /// How heapy traverses and relates builtin types, in the order of
 /// NyStdTypes_init_once's type list.
-#[cfg_attr(ported = "NyStdTypes_HeapDef", no_mangle)]
 pub static mut NyStdTypes_HeapDef: [ffi::NyHeapDef; 15] = [
-    heapdef(Some(fnptr!(ffi::dict_traverse)), fnptr!(ffi::dict_relate)),
-    heapdef(None, fnptr!(ffi::list_relate)),
-    heapdef(None, fnptr!(ffi::tuple_relate)),
-    heapdef(None, fnptr!(ffi::set_relate)),
-    heapdef(None, fnptr!(ffi::set_relate)), // frozenset
-    heapdef(None, fnptr!(ffi::function_relate)),
-    heapdef(None, fnptr!(ffi::module_relate)),
-    heapdef(Some(fnptr!(ffi::frame_traverse)), fnptr!(ffi::frame_relate)),
-    heapdef(None, fnptr!(ffi::traceback_relate)),
-    heapdef(None, fnptr!(ffi::cell_relate)),
-    heapdef(None, fnptr!(ffi::meth_relate)),
-    heapdef(Some(fnptr!(ffi::code_traverse)), fnptr!(ffi::code_relate)),
-    heapdef(Some(fnptr!(ffi::type_traverse)), fnptr!(ffi::type_relate)),
-    heapdef(None, fnptr!(ffi::dictproxy_relate)),
+    heapdef(Some(fnptr!(crate::stdtypes::dict_traverse)), fnptr!(crate::stdtypes::dict_relate)),
+    heapdef(None, fnptr!(crate::stdtypes::list_relate)),
+    heapdef(None, fnptr!(crate::stdtypes::tuple_relate)),
+    heapdef(None, fnptr!(crate::stdtypes::set_relate)),
+    heapdef(None, fnptr!(crate::stdtypes::set_relate)), // frozenset
+    heapdef(None, fnptr!(crate::stdtypes::function_relate)),
+    heapdef(None, fnptr!(crate::stdtypes::module_relate)),
+    heapdef(Some(fnptr!(crate::stdtypes::frame_traverse)), fnptr!(crate::stdtypes::frame_relate)),
+    heapdef(None, fnptr!(crate::stdtypes::traceback_relate)),
+    heapdef(None, fnptr!(crate::stdtypes::cell_relate)),
+    heapdef(None, fnptr!(crate::stdtypes::meth_relate)),
+    heapdef(Some(fnptr!(crate::stdtypes::code_traverse)), fnptr!(crate::stdtypes::code_relate)),
+    heapdef(Some(fnptr!(crate::stdtypes::type_traverse)), fnptr!(crate::stdtypes::type_relate)),
+    heapdef(None, fnptr!(crate::stdtypes::dictproxy_relate)),
     ffi::NyHeapDef { flags: 0, type_: null_mut(), size: None, traverse: None, relate: None, resv3: null_mut(), resv4: null_mut(), resv5: null_mut() },
 ];
 
 /// Fill in NyStdTypes_HeapDef's types (they are not constants), once.
-#[cfg_attr(ported = "NyStdTypes_init", no_mangle)]
 pub unsafe extern "C" fn NyStdTypes_init() {
     static ONCE: Once = Once::new();
-    ONCE.call_once(|| unsafe { ffi::NyStdTypes_init_once() });
+    ONCE.call_once(|| unsafe { crate::stdtypes::NyStdTypes_init_once() });
 }
-check_sig!(NyStdTypes_init: unsafe extern "C" fn());
 
 // ---- horizons ---------------------------------------------------------------------
 
 /// The list of live horizons (see horizon.rs).
-#[cfg_attr(ported = "rm", no_mangle)]
-pub static mut rm: ffi::NyHorizonRegistry = ffi::NyHorizonRegistry { horizons: null_mut() };
+pub static mut rm: crate::horizon::NyHorizonRegistry = crate::horizon::NyHorizonRegistry { horizons: null_mut() };
 /// Protects `rm` and the horizons' node sets.
-#[cfg_attr(ported = "rm_mutex", no_mangle)]
 pub static mut rm_mutex: ffi::PyMutex = unsafe { std::mem::zeroed() };
 /// Serializes installing and removing the PyRefTracer.
-#[cfg_attr(ported = "tracer_mutex", no_mangle)]
 pub static mut tracer_mutex: ffi::PyMutex = unsafe { std::mem::zeroed() };
 
 // ---- root state ---------------------------------------------------------------------
@@ -125,7 +116,6 @@ pub static mut tracer_mutex: ffi::PyMutex = unsafe { std::mem::zeroed() };
 /// Byte correction for interpreter-state fields after `qsbr`, which grew by
 /// a pointer between 3.14.3 and 3.14.4
 /// (https://github.com/zhuyifei1999/guppy3/issues/53).
-#[cfg_attr(ported = "heapy_py314_interp_qsbr_adj", no_mangle)]
 pub static mut heapy_py314_interp_qsbr_adj: isize = 0;
 
 /// Compute heapy_py314_interp_qsbr_adj from the compile-time and run-time
@@ -133,7 +123,6 @@ pub static mut heapy_py314_interp_qsbr_adj: isize = 0;
 ///
 /// The C version also prepares the member table of the C
 /// rootstate_getattr_unlocked; switch both back to C together.
-#[cfg_attr(ported = "rootstate_init", no_mangle)]
 pub unsafe extern "C" fn rootstate_init() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| unsafe {
@@ -149,15 +138,11 @@ pub unsafe extern "C" fn rootstate_init() {
         };
     });
 }
-check_sig!(rootstate_init: unsafe extern "C" fn());
 
 // ---- extra memory statistics ------------------------------------------------------------
 
-#[cfg_attr(ported = "dlptr_malloc_stats", no_mangle)]
 pub static mut dlptr_malloc_stats: Option<unsafe extern "C" fn()> = None;
-#[cfg_attr(ported = "dlptr__PyObject_DebugMallocStats", no_mangle)]
 pub static mut dlptr__PyObject_DebugMallocStats: Option<unsafe extern "C" fn(*mut ffi::FILE) -> c_int> = None;
-#[cfg_attr(ported = "dlptr__Py_RefTotal", no_mangle)]
 pub static mut dlptr__Py_RefTotal: *mut isize = null_mut();
 
 extern "C" {
@@ -166,7 +151,6 @@ extern "C" {
 const RTLD_DEFAULT: *mut c_void = null_mut();
 
 /// Look up the optional statistics functions in the running process, once.
-#[cfg_attr(ported = "xmemstats_init", no_mangle)]
 pub unsafe extern "C" fn xmemstats_init() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| unsafe {
@@ -176,4 +160,3 @@ pub unsafe extern "C" fn xmemstats_init() {
         *(&raw mut dlptr__Py_RefTotal) = sym(c"_Py_RefTotal").cast();
     });
 }
-check_sig!(xmemstats_init: unsafe extern "C" fn());

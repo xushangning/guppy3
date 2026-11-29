@@ -7,15 +7,58 @@ use pyo3_ffi as py;
 use pyo3_ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
+use crate::xt::{XT_HE, XT_HI, XT_NO};
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_clrobj;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_hasobj;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_iterate;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_setobj;
+#[allow(unused_imports)]
+use crate::xt::NyHeapView_SubTypeNew;
+#[allow(unused_imports)]
+use crate::nodegraph::NyNodeGraph_AddEdge;
+#[allow(unused_imports)]
+use crate::nodegraph::NyNodeGraph_Clear;
+#[allow(unused_imports)]
+use crate::iterate::gc_get_objects;
+#[allow(unused_imports)]
+use crate::xt::hv_cleanup_mutset;
+#[allow(unused_imports)]
+use crate::cli_dictof::hv_cli_dictof_update;
+#[allow(unused_imports)]
+use crate::xt::hv_extra_type;
+#[allow(unused_imports)]
+use crate::xt::hv_get_member_offset;
+#[allow(unused_imports)]
+use crate::xt::hv_is_obj_hidden;
+#[allow(unused_imports)]
+use crate::xt::hv_mutnodeset_new;
+#[allow(unused_imports)]
+use crate::xt::hv_set_null_metatype_error;
+#[allow(unused_imports)]
+use crate::xt::hv_std_relate;
+#[allow(unused_imports)]
+use crate::xt::hv_std_size;
+#[allow(unused_imports)]
+use crate::xt::hv_std_traverse;
+#[allow(unused_imports)]
+use crate::xt::hv_update_static_types;
+#[allow(unused_imports)]
+use crate::iterate::iterable_iterate;
+#[allow(unused_imports)]
+use crate::iterate::iterable_materialize;
+#[allow(unused_imports)]
+use crate::data::xt_error;
+#[allow(unused_imports)]
+use crate::xt::xt_traverse;
 use crate::guard::ffi_guard;
 use crate::util::Owned;
 
-type Traverse = unsafe extern "C" fn(*mut ExtraType, *mut PyObject, visitproc, *mut c_void) -> c_int;
-type MethodKw =
-    unsafe extern "C" fn(*mut NyHeapViewObject, *mut PyObject, *mut PyObject) -> *mut PyObject;
 
 /// `HeapView(root, heapdefs:tuple)`: tp_new of HeapView.
-#[cfg_attr(ported = "hv_new", no_mangle)]
 pub unsafe extern "C" fn hv_new(
     type_: *mut PyTypeObject,
     args: *mut PyObject,
@@ -40,7 +83,6 @@ pub unsafe extern "C" fn hv_new(
         NyHeapView_SubTypeNew(type_, root, heapdefs.cast())
     })
 }
-check_sig!(hv_new: unsafe extern "C" fn(*mut PyTypeObject, *mut PyObject, *mut PyObject) -> *mut PyObject);
 
 /// Parse the single `type` argument shared by the two register methods.
 unsafe fn parse_type_arg(args: *mut PyObject, kwds: *mut PyObject) -> Option<*mut PyTypeObject> {
@@ -78,7 +120,6 @@ unsafe fn unregistered_extra_type(
 }
 
 /// `HV.register__hiding_tag__type(type)`
-#[cfg_attr(ported = "hv_register__hiding_tag__type", no_mangle)]
 pub unsafe extern "C" fn hv_register__hiding_tag__type(
     hv: *mut NyHeapViewObject,
     args: *mut PyObject,
@@ -111,10 +152,8 @@ pub unsafe extern "C" fn hv_register__hiding_tag__type(
         py::Py_NewRef(py::Py_None())
     })
 }
-check_sig!(hv_register__hiding_tag__type: MethodKw);
 
 /// `HV.register_hidden_exact_type(type)`
-#[cfg_attr(ported = "hv_register_hidden_exact_type", no_mangle)]
 pub unsafe extern "C" fn hv_register_hidden_exact_type(
     hv: *mut NyHeapViewObject,
     args: *mut PyObject,
@@ -136,10 +175,8 @@ pub unsafe extern "C" fn hv_register_hidden_exact_type(
         py::Py_NewRef(py::Py_None())
     })
 }
-check_sig!(hv_register_hidden_exact_type: MethodKw);
 
 /// Traversal for types registered with register_hidden_exact_type: visit nothing.
-#[cfg_attr(ported = "xt_no_traverse", no_mangle)]
 pub unsafe extern "C" fn xt_no_traverse(
     _xt: *mut ExtraType,
     _obj: *mut PyObject,
@@ -148,11 +185,9 @@ pub unsafe extern "C" fn xt_no_traverse(
 ) -> c_int {
     0
 }
-check_sig!(xt_no_traverse: Traverse);
 
 /// Traversal for types with a `_hiding_tag_` slot: skip the object if its tag
 /// is the view's hiding tag, else use the type's own traversal.
-#[cfg_attr(ported = "xt_he_traverse", no_mangle)]
 pub unsafe extern "C" fn xt_he_traverse(
     xt: *mut ExtraType,
     obj: *mut PyObject,
@@ -169,7 +204,6 @@ pub unsafe extern "C" fn xt_he_traverse(
         inner(xt, obj, visit, arg)
     })
 }
-check_sig!(xt_he_traverse: Traverse);
 
 // ---------------------------------------------------------------------------
 // Heap traversal entry points
@@ -177,7 +211,6 @@ check_sig!(xt_he_traverse: Traverse);
 
 use crate::stw::{StackNodeSet, StopWorld, WorkList};
 
-type Method = unsafe extern "C" fn(*mut NyHeapViewObject, *mut PyObject) -> *mut PyObject;
 
 
 
@@ -212,7 +245,6 @@ unsafe extern "C" fn hv_heap_rec(obj: *mut PyObject, ta: *mut HeapTravArg) -> c_
 }
 
 /// `HV.heap() -> NodeSet`: all visible objects reachable from the root.
-#[cfg_attr(ported = "hv_heap", no_mangle)]
 pub unsafe extern "C" fn hv_heap(self_: *mut NyHeapViewObject, _args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let _world = StopWorld::new();
@@ -254,7 +286,6 @@ pub unsafe extern "C" fn hv_heap(self_: *mut NyHeapViewObject, _args: *mut PyObj
         }
     })
 }
-check_sig!(hv_heap: Method);
 
 #[repr(C)]
 struct SalArg {
@@ -272,7 +303,6 @@ unsafe extern "C" fn hv_indisize_sum_rec(obj: *mut PyObject, ta: *mut SalArg) ->
 }
 
 /// `HV.indisize_sum(S:iterable) -> int`
-#[cfg_attr(ported = "hv_indisize_sum", no_mangle)]
 pub unsafe extern "C" fn hv_indisize_sum(self_: *mut NyHeapViewObject, arg: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mat = iterable_materialize((*self_).ms, arg);
@@ -293,7 +323,6 @@ pub unsafe extern "C" fn hv_indisize_sum(self_: *mut NyHeapViewObject, arg: *mut
         py::PyLong_FromSsize_t(ta.sum)
     })
 }
-check_sig!(hv_indisize_sum: Method);
 
 const NUM_RELA: usize = NYHR_LIMIT as usize;
 
@@ -332,7 +361,6 @@ unsafe extern "C" fn hv_relate_visit(relatype: u32, relator: *mut PyObject, arg:
 }
 
 /// `HV.relate(src, tgt)`: tuple of NYHR_LIMIT tuples of relators.
-#[cfg_attr(ported = "hv_relate", no_mangle)]
 pub unsafe extern "C" fn hv_relate(self_: *mut NyHeapViewObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mut crva = RelateVisitArg {
@@ -368,7 +396,6 @@ pub unsafe extern "C" fn hv_relate(self_: *mut NyHeapViewObject, args: *mut PyOb
         res
     })
 }
-check_sig!(hv_relate: MethodKw);
 
 unsafe fn build_relate_result(crva: &mut RelateVisitArg) -> *mut PyObject {
     if hv_std_relate(&mut crva.hr) == -1 || crva.err != 0 {
@@ -408,7 +435,6 @@ unsafe extern "C" fn hv_relimg_trav(obj: *mut PyObject, ta: *mut RelimgArg) -> c
 }
 
 /// `HV.relimg(S:iterable) -> NodeSet`: objects directly referred to from S.
-#[cfg_attr(ported = "hv_relimg", no_mangle)]
 pub unsafe extern "C" fn hv_relimg(hv: *mut NyHeapViewObject, s: *mut PyObject) -> *mut NyNodeSetObject {
     ffi_guard(|| unsafe {
         let mat = iterable_materialize((*hv).ms, s);
@@ -430,10 +456,8 @@ pub unsafe extern "C" fn hv_relimg(hv: *mut NyHeapViewObject, s: *mut PyObject) 
         ta.hs
     })
 }
-check_sig!(hv_relimg: unsafe extern "C" fn(*mut NyHeapViewObject, *mut PyObject) -> *mut NyNodeSetObject);
 
 /// Setter of `HV.limitframe` (frame or None).
-#[cfg_attr(ported = "hv_set_limitframe", no_mangle)]
 pub unsafe extern "C" fn hv_set_limitframe(self_: *mut NyHeapViewObject, arg: *mut PyObject, _unused: *mut c_void) -> c_int {
     ffi_guard(|| unsafe {
         let orf = (*self_).limitframe;
@@ -449,17 +473,14 @@ pub unsafe extern "C" fn hv_set_limitframe(self_: *mut NyHeapViewObject, arg: *m
         0
     })
 }
-check_sig!(hv_set_limitframe: unsafe extern "C" fn(*mut NyHeapViewObject, *mut PyObject, *mut c_void) -> c_int);
 
 /// Getter of `HV.limitframe`.
-#[cfg_attr(ported = "hv_get_limitframe", no_mangle)]
 pub unsafe extern "C" fn hv_get_limitframe(self_: *mut NyHeapViewObject, _unused: *mut c_void) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let r = (*self_).limitframe;
         py::Py_NewRef(if r.is_null() { py::Py_None() } else { r })
     })
 }
-check_sig!(hv_get_limitframe: unsafe extern "C" fn(*mut NyHeapViewObject, *mut c_void) -> *mut PyObject);
 
 // ---------------------------------------------------------------------------
 // update_referrers
@@ -482,7 +503,6 @@ unsafe extern "C" fn rg_rec(obj: *mut PyObject, ta: *mut RetaTravArg) -> c_int {
 
 /// `HV.update_referrers(X:NodeGraph, Y:NodeSet)`: add to X the inverted edges
 /// of every path from the root to a node in Y.
-#[cfg_attr(ported = "hv_update_referrers", no_mangle)]
 pub unsafe extern "C" fn hv_update_referrers(self_: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ms = (*self_).ms;
@@ -529,7 +549,6 @@ pub unsafe extern "C" fn hv_update_referrers(self_: *mut NyHeapViewObject, args:
         }
     })
 }
-check_sig!(hv_update_referrers: Method);
 
 unsafe fn update_referrers(
     ta: &mut RetaTravArg,
@@ -669,7 +688,6 @@ unsafe extern "C" fn hv_ne_rec(obj: *mut PyObject, ta: *mut NETravArg) -> c_int 
 }
 
 /// `HV.numedges(src, tgt) -> int`: number of edges from src to tgt.
-#[cfg_attr(ported = "hv_numedges", no_mangle)]
 pub unsafe extern "C" fn hv_numedges(self_: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mut ta = NETravArg { src: null_mut(), tgt: null_mut(), ne: 0 };
@@ -683,7 +701,6 @@ pub unsafe extern "C" fn hv_numedges(self_: *mut NyHeapViewObject, args: *mut Py
         py::PyLong_FromSsize_t(ta.ne)
     })
 }
-check_sig!(hv_numedges: Method);
 
 #[repr(C)]
 struct RATravArg {
@@ -782,19 +799,15 @@ unsafe fn reachable_common(
 }
 
 /// `HV.reachable(X, Y) -> NodeSet`: reached from X avoiding Y.
-#[cfg_attr(ported = "hv_reachable", no_mangle)]
 pub unsafe extern "C" fn hv_reachable(self_: *mut NyHeapViewObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe { reachable_common(self_, args, kwds, as_visitproc!(hv_ra_rec, RATravArg)) })
 }
-check_sig!(hv_reachable: MethodKw);
 
 /// `HV.reachable_x(X, Y) -> NodeSet`: as reachable, but objects in Y that
 /// are reached are included (not traversed).
-#[cfg_attr(ported = "hv_reachable_x", no_mangle)]
 pub unsafe extern "C" fn hv_reachable_x(self_: *mut NyHeapViewObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe { reachable_common(self_, args, kwds, as_visitproc!(hv_ra_rec_e, RATravArg)) })
 }
-check_sig!(hv_reachable_x: MethodKw);
 
 #[repr(C)]
 #[allow(non_snake_case)]
@@ -847,7 +860,6 @@ unsafe extern "C" fn hv_shpath_outer(u: *mut PyObject, ta: *mut ShPathTravArg) -
 /// `HV.shpathstep(G, U, S[, AvoidEdges, find_one]) -> NodeSet`: one step of
 /// the shortest-path search; adds the new edges to G and returns the new
 /// frontier.
-#[cfg_attr(ported = "hv_shpathstep", no_mangle)]
 pub unsafe extern "C" fn hv_shpathstep(self_: *mut NyHeapViewObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ms = (*self_).ms;
@@ -896,7 +908,6 @@ pub unsafe extern "C" fn hv_shpathstep(self_: *mut NyHeapViewObject, args: *mut 
         ta.V.cast()
     })
 }
-check_sig!(hv_shpathstep: MethodKw);
 
 #[repr(C)]
 struct URCOTravArg {
@@ -932,7 +943,6 @@ impl Drop for TagOverride {
 
 /// `HV.update_referrers_completely(X:NodeGraph)`: rebuild X with the
 /// referrers of every object in the heap (experimental).
-#[cfg_attr(ported = "hv_update_referrers_completely", no_mangle)]
 pub unsafe extern "C" fn hv_update_referrers_completely(self_: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ms = (*self_).ms;
@@ -976,11 +986,9 @@ pub unsafe extern "C" fn hv_update_referrers_completely(self_: *mut NyHeapViewOb
         py::Py_NewRef(py::Py_None())
     })
 }
-check_sig!(hv_update_referrers_completely: Method);
 
 /// `HV.delete_extra_type(weakref)`: weak-reference callback that drops the
 /// extra type information of a type that is being collected.
-#[cfg_attr(ported = "hv_delete_extra_type", no_mangle)]
 pub unsafe extern "C" fn hv_delete_extra_type(hv: *mut NyHeapViewObject, wr: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         if py::PyWeakref_CheckRef(wr) == 0 && py::PyWeakref_CheckProxy(wr) == 0 {
@@ -1011,11 +1019,9 @@ pub unsafe extern "C" fn hv_delete_extra_type(hv: *mut NyHeapViewObject, wr: *mu
         null_mut()
     })
 }
-check_sig!(hv_delete_extra_type: Method);
 
 /// `HV.update_dictowners(owners:NodeGraph)`: add an edge from each dict in
 /// the heap to its owner (or None).
-#[cfg_attr(ported = "hv_update_dictowners", no_mangle)]
 pub unsafe extern "C" fn hv_update_dictowners(self_: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mut rg: *mut NyNodeGraphObject = null_mut();
@@ -1032,4 +1038,3 @@ pub unsafe extern "C" fn hv_update_dictowners(self_: *mut NyHeapViewObject, args
         py::Py_NewRef(py::Py_None())
     })
 }
-check_sig!(hv_update_dictowners: Method);

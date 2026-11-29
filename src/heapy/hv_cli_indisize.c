@@ -78,15 +78,8 @@ const char hv_cli_indisize_doc[] = PyDoc_STR(
 "    memo        A dict used to memoize the classification objects."
 );
 
-/* hv_cli_indisize: ported to Rust (rust/src/hv_cli.rs). While NY_RUST_hv_cli_indisize is defined
-   (PORTED in rust/build.rs) this C version is compiled as hv_cli_indisize_c. */
-#ifdef NY_RUST_hv_cli_indisize
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 PyObject *
-NY_C_NAME(hv_cli_indisize)(NyHeapViewObject *self, PyObject *args)
+hv_cli_indisize(NyHeapViewObject *self, PyObject *args)
 {
     PyObject *r, *memo;
     IndisizeObject *s;
@@ -102,4 +95,3 @@ NY_C_NAME(hv_cli_indisize)(NyHeapViewObject *self, PyObject *args)
     Py_CLEAR(s);
     return r;
 }
-#undef NY_C_NAME

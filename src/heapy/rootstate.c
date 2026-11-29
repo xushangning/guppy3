@@ -10,7 +10,6 @@
 #include "heapy.h"
 #include "rootstate.h"
 #include "stoptheworld.h"
-#include "port.h"
 
 PyDoc_STRVAR(rootstate_doc,
 "The type of an object with special functionality that gives access to\n"
@@ -156,29 +155,14 @@ PyDoc_STRVAR(rootstate_doc,
 
 #define THREAD_ID(ts)    (ts->thread_id)
 
-/* rootstate_repr: ported to Rust (rust/src/rootstate.rs). While NY_RUST_rootstate_repr is defined
-   (PORTED in rust/build.rs) this C version is compiled as rootstate_repr_c. */
-#ifdef NY_RUST_rootstate_repr
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-PyObject *
-NY_C_NAME(rootstate_repr)(PyObject *op)
+static PyObject *
+rootstate_repr(PyObject *op)
 {
     return PyUnicode_FromString("RootState");
 }
-#undef NY_C_NAME
 
-/* rootstate_dealloc: ported to Rust (rust/src/rootstate.rs). While NY_RUST_rootstate_dealloc is defined
-   (PORTED in rust/build.rs) this C version is compiled as rootstate_dealloc_c. */
-#ifdef NY_RUST_rootstate_dealloc
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-void
-NY_C_NAME(rootstate_dealloc)(void *arg)
+static void
+rootstate_dealloc(void *arg)
 {
     PyTypeObject *tp = Py_TYPE(arg);
     Py_TRASHCAN_BEGIN(arg, rootstate_dealloc)
@@ -186,17 +170,8 @@ NY_C_NAME(rootstate_dealloc)(void *arg)
     Py_CLEAR(tp);
     Py_TRASHCAN_END
 }
-#undef NY_C_NAME
 
-/* heapy_py314_interp_qsbr_adj: ported to Rust (rust/src/data.rs). While NY_RUST_heapy_py314_interp_qsbr_adj is defined
-   (PORTED in rust/build.rs) this C version is compiled as heapy_py314_interp_qsbr_adj_c. */
-#ifdef NY_RUST_heapy_py314_interp_qsbr_adj
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-ptrdiff_t NY_C_NAME(heapy_py314_interp_qsbr_adj);
-#undef NY_C_NAME
+ptrdiff_t heapy_py314_interp_qsbr_adj;
 
 struct NyDbgOffMemberDef {
     struct PyMemberDef member;
@@ -369,15 +344,8 @@ static struct PyMemberDef ts_members[] = {
     Py_CLEAR(attr);                                                         \
 } while (0)
 
-/* rootstate_relate_unlocked: ported to Rust (rust/src/rootstate.rs). While NY_RUST_rootstate_relate_unlocked is defined
-   (PORTED in rust/build.rs) this C version is compiled as rootstate_relate_unlocked_c. */
-#ifdef NY_RUST_rootstate_relate_unlocked
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-int
-NY_C_NAME(rootstate_relate_unlocked)(NyHeapRelate *r)
+static int
+rootstate_relate_unlocked(NyHeapRelate *r)
 {
     NyHeapViewObject *hv = (void *)r->hv;
     PyThreadState *ts,  *bts = PyThreadState_GET();
@@ -492,17 +460,9 @@ NY_C_NAME(rootstate_relate_unlocked)(NyHeapRelate *r)
     }
     return 0;
 }
-#undef NY_C_NAME
 
-/* rootstate_relate: ported to Rust (rust/src/rootstate.rs). While NY_RUST_rootstate_relate is defined
-   (PORTED in rust/build.rs) this C version is compiled as rootstate_relate_c. */
-#ifdef NY_RUST_rootstate_relate
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 int
-NY_C_NAME(rootstate_relate)(NyHeapRelate *r)
+rootstate_relate(NyHeapRelate *r)
 {
     int ret;
     NY_ASSERT_WORLD_STOPPED();
@@ -511,17 +471,9 @@ NY_C_NAME(rootstate_relate)(NyHeapRelate *r)
     HEAD_UNLOCK(&_PyRuntime);
     return ret;
 }
-#undef NY_C_NAME
 
-/* rootstate_traverse_unlocked: ported to Rust (rust/src/rootstate.rs). While NY_RUST_rootstate_traverse_unlocked is defined
-   (PORTED in rust/build.rs) this C version is compiled as rootstate_traverse_unlocked_c. */
-#ifdef NY_RUST_rootstate_traverse_unlocked
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-int
-NY_C_NAME(rootstate_traverse_unlocked)(NyHeapTraverse *ta)
+static int
+rootstate_traverse_unlocked(NyHeapTraverse *ta)
 {
     visitproc visit = ta->visit;
     NyHeapViewObject *hv = (void *)ta->hv;
@@ -624,17 +576,9 @@ NY_C_NAME(rootstate_traverse_unlocked)(NyHeapTraverse *ta)
     }
     return 0;
 }
-#undef NY_C_NAME
 
-/* rootstate_traverse: ported to Rust (rust/src/rootstate.rs). While NY_RUST_rootstate_traverse is defined
-   (PORTED in rust/build.rs) this C version is compiled as rootstate_traverse_c. */
-#ifdef NY_RUST_rootstate_traverse
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 int
-NY_C_NAME(rootstate_traverse)(NyHeapTraverse *ta)
+rootstate_traverse(NyHeapTraverse *ta)
 {
     int ret;
     NY_ASSERT_WORLD_STOPPED();
@@ -643,7 +587,6 @@ NY_C_NAME(rootstate_traverse)(NyHeapTraverse *ta)
     HEAD_UNLOCK(&_PyRuntime);
     return ret;
 }
-#undef NY_C_NAME
 
 // Ported from py2
 static PyObject *
@@ -674,15 +617,8 @@ NyDbgOffMember_Get(const char *addr, struct NyDbgOffMemberDef *mlist, const char
     return NULL;
 }
 
-/* rootstate_getattr_unlocked: ported to Rust (rust/src/rootstate.rs). While NY_RUST_rootstate_getattr_unlocked is defined
-   (PORTED in rust/build.rs) this C version is compiled as rootstate_getattr_unlocked_c. */
-#ifdef NY_RUST_rootstate_getattr_unlocked
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-PyObject *
-NY_C_NAME(rootstate_getattr_unlocked)(PyObject *obj, PyObject *name)
+static PyObject *
+rootstate_getattr_unlocked(PyObject *obj, PyObject *name)
 {
     const char *s = PyUnicode_AsUTF8(name);
     PyInterpreterState *is;
@@ -767,17 +703,9 @@ NY_C_NAME(rootstate_getattr_unlocked)(PyObject *obj, PyObject *name)
     PyErr_Format(PyExc_AttributeError, "root state has no attribute %R", name);
     return NULL;
 }
-#undef NY_C_NAME
 
-/* rootstate_getattr: ported to Rust (rust/src/rootstate.rs). While NY_RUST_rootstate_getattr is defined
-   (PORTED in rust/build.rs) this C version is compiled as rootstate_getattr_c. */
-#ifdef NY_RUST_rootstate_getattr
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-PyObject *
-NY_C_NAME(rootstate_getattr)(PyObject *obj, PyObject *name)
+static PyObject *
+rootstate_getattr(PyObject *obj, PyObject *name)
 {
     PyObject *ret;
     NY_STOP_WORLD();
@@ -787,32 +715,16 @@ NY_C_NAME(rootstate_getattr)(PyObject *obj, PyObject *name)
     NY_START_WORLD();
     return ret;
 }
-#undef NY_C_NAME
 
-/* rootstate_new: ported to Rust (rust/src/rootstate.rs). While NY_RUST_rootstate_new is defined
-   (PORTED in rust/build.rs) this C version is compiled as rootstate_new_c. */
-#ifdef NY_RUST_rootstate_new
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-PyObject *
-NY_C_NAME(rootstate_new)(PyTypeObject *subtype, PyObject *args, PyObject *kwds)
+static PyObject *
+rootstate_new(PyTypeObject *subtype, PyObject *args, PyObject *kwds)
 {
     struct HeapycState *ms = NyType_AssertModuleState(subtype, &heapyc_def);
     return Py_NewRef(ms->RootState);
 }
-#undef NY_C_NAME
 
-/* rootstate_dir_unlocked: ported to Rust (rust/src/rootstate.rs). While NY_RUST_rootstate_dir_unlocked is defined
-   (PORTED in rust/build.rs) this C version is compiled as rootstate_dir_unlocked_c. */
-#ifdef NY_RUST_rootstate_dir_unlocked
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-PyObject *
-NY_C_NAME(rootstate_dir_unlocked)(PyObject *self, PyObject *args)
+static PyObject *
+rootstate_dir_unlocked(PyObject *self, PyObject *args)
 {
     PyObject *list = PyList_New(0);
     if (!list)
@@ -930,17 +842,9 @@ Err:
     Py_CLEAR(list);
     return NULL;
 }
-#undef NY_C_NAME
 
-/* rootstate_dir: ported to Rust (rust/src/rootstate.rs). While NY_RUST_rootstate_dir is defined
-   (PORTED in rust/build.rs) this C version is compiled as rootstate_dir_c. */
-#ifdef NY_RUST_rootstate_dir
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-PyObject *
-NY_C_NAME(rootstate_dir)(PyObject *self, PyObject *args)
+static PyObject *
+rootstate_dir(PyObject *self, PyObject *args)
 {
     PyObject *ret;
     NY_STOP_WORLD();
@@ -950,7 +854,6 @@ NY_C_NAME(rootstate_dir)(PyObject *self, PyObject *args)
     NY_START_WORLD();
     return ret;
 }
-#undef NY_C_NAME
 
 static PyMethodDef rootstate_methods[] =
 {
@@ -1022,17 +925,8 @@ static void rootstate_init_once(void)
     NyDbgOffMemberDef_Init(is_members);
 }
 
-/* rootstate_init: ported to Rust (rust/src/data.rs). While NY_RUST_rootstate_init is defined
-   (PORTED in rust/build.rs) this C version is compiled as rootstate_init_c. */
-#ifdef NY_RUST_rootstate_init
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-void
-NY_C_NAME(rootstate_init)(void)
+void rootstate_init(void)
 {
     static struct NyOnce once;
     NyOnce_CallOnce(&once, rootstate_init_once);
 }
-#undef NY_C_NAME

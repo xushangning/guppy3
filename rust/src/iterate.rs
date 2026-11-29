@@ -7,6 +7,18 @@ use pyo3_ffi as py;
 use pyo3_ffi::PyObject;
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::sets::NyImmNodeSet_NewCopy;
+#[allow(unused_imports)]
+use crate::sets::NyMutNodeSet_New;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_be_immutable;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_iterate;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_setobj;
+#[allow(unused_imports)]
+use crate::xt::NyHeapView_iterate;
 use crate::guard::ffi_guard;
 use crate::util::Owned;
 
@@ -14,7 +26,6 @@ type Visit = Option<unsafe extern "C" fn(*mut PyObject, *mut std::ffi::c_void) -
 
 /// Call `visit(item, arg)` for each item of `v` (node set, heap view, list or
 /// any iterable). Stops early when visit returns 1; -1 is an error.
-#[cfg_attr(ported = "iterable_iterate", no_mangle)]
 pub unsafe extern "C" fn iterable_iterate(ms: *mut HeapycState, v: *mut PyObject, visit: Visit, arg: *mut std::ffi::c_void) -> c_int {
     ffi_guard(|| unsafe {
         let visit_fn = visit.expect("iterable_iterate: NULL visit");
@@ -62,7 +73,6 @@ pub unsafe extern "C" fn iterable_iterate(ms: *mut HeapycState, v: *mut PyObject
         }
     })
 }
-check_sig!(iterable_iterate: unsafe extern "C" fn(*mut HeapycState, *mut PyObject, Visit, *mut std::ffi::c_void) -> c_int);
 
 unsafe extern "C" fn iterable_materialize_rec(obj: *mut PyObject, arg: *mut NyNodeSetObject) -> c_int {
     if NyNodeSet_setobj(arg, obj) == -1 {
@@ -74,7 +84,6 @@ unsafe extern "C" fn iterable_materialize_rec(obj: *mut PyObject, arg: *mut NyNo
 
 /// An immutable node set of the items of `v`. Iterating may run Python
 /// code, so callers get a snapshot that later code cannot change.
-#[cfg_attr(ported = "iterable_materialize", no_mangle)]
 pub unsafe extern "C" fn iterable_materialize(ms: *mut HeapycState, v: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ex = &*(*ms).nodeset_exports;
@@ -97,10 +106,8 @@ pub unsafe extern "C" fn iterable_materialize(ms: *mut HeapycState, v: *mut PyOb
         repl.cast()
     })
 }
-check_sig!(iterable_materialize: unsafe extern "C" fn(*mut HeapycState, *mut PyObject) -> *mut PyObject);
 
 /// Like iterable_materialize, but keeps the order of sequences (as a tuple).
-#[cfg_attr(ported = "iterable_materialize_ordered", no_mangle)]
 pub unsafe extern "C" fn iterable_materialize_ordered(ms: *mut HeapycState, v: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         if py::PyTuple_Check(v) != 0 {
@@ -112,10 +119,8 @@ pub unsafe extern "C" fn iterable_materialize_ordered(ms: *mut HeapycState, v: *
         }
     })
 }
-check_sig!(iterable_materialize_ordered: unsafe extern "C" fn(*mut HeapycState, *mut PyObject) -> *mut PyObject);
 
 /// `gc.get_objects()`
-#[cfg_attr(ported = "gc_get_objects", no_mangle)]
 pub unsafe extern "C" fn gc_get_objects(ms: *mut HeapycState) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let name = Owned(py::PyUnicode_FromString(c"get_objects".as_ptr()));
@@ -125,4 +130,3 @@ pub unsafe extern "C" fn gc_get_objects(ms: *mut HeapycState) -> *mut PyObject {
         py::PyObject_CallMethodNoArgs((*ms).gc_mod, name.0)
     })
 }
-check_sig!(gc_get_objects: unsafe extern "C" fn(*mut HeapycState) -> *mut PyObject);

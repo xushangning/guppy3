@@ -9,6 +9,14 @@ use pyo3_ffi as py;
 use pyo3_ffi::PyObject;
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::sets::NyImmNodeSet_NewSingleton;
+#[allow(unused_imports)]
+use crate::xt::NY_ASSERT_IMMUTABLE_BUILTIN;
+#[allow(unused_imports)]
+use crate::classifier::NyObjectClassifier_New;
+#[allow(unused_imports)]
+use crate::xt::hv_std_size;
 use crate::guard::ffi_guard;
 use crate::util::{new_ref, none, tuplelike_new, TupleLikeHead, TUPLELIKE_ITEMS};
 
@@ -17,7 +25,6 @@ pub type Classify = unsafe extern "C" fn(*mut HeapycState, *mut PyObject, *mut P
 /// `cmp_le` slot of NyObjectClassifierDef.
 pub type CmpLe = unsafe extern "C" fn(*mut PyObject, *mut PyObject, *mut PyObject) -> c_int;
 /// Signature shared by the `HV.cli_*` constructors.
-pub type CliCtor = unsafe extern "C" fn(*mut NyHeapViewObject, *mut PyObject) -> *mut PyObject;
 
 /// Cast a classify/memoized_kind function whose `self` is a concrete
 /// classifier-data type to the generic slot type.
@@ -91,11 +98,9 @@ static mut HV_CLI_NONE_DEF: NyObjectClassifierDef =
     classifier_def(c"cli_none", c"classifier returning None", hv_cli_none_classify, None, Some(hv_cli_none_le));
 
 /// `HV.cli_none()`: classifies every object as None.
-#[cfg_attr(ported = "hv_cli_none", no_mangle)]
 pub unsafe extern "C" fn hv_cli_none(self_: *mut NyHeapViewObject, _args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe { NyObjectClassifier_New((*self_).ms, self_.cast(), &raw mut HV_CLI_NONE_DEF) })
 }
-check_sig!(hv_cli_none: CliCtor);
 
 // ---- cli_type -----------------------------------------------------------
 
@@ -120,11 +125,9 @@ static mut HV_CLI_TYPE_DEF: NyObjectClassifierDef = classifier_def(
 );
 
 /// `HV.cli_type()`: classifies by type.
-#[cfg_attr(ported = "hv_cli_type", no_mangle)]
 pub unsafe extern "C" fn hv_cli_type(self_: *mut NyHeapViewObject, _args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe { NyObjectClassifier_New((*self_).ms, self_.cast(), &raw mut HV_CLI_TYPE_DEF) })
 }
-check_sig!(hv_cli_type: CliCtor);
 
 // ---- cli_id -------------------------------------------------------------
 
@@ -145,11 +148,9 @@ static mut HV_CLI_ID_DEF: NyObjectClassifierDef = classifier_def(
 );
 
 /// `HV.cli_id()`: classifies by identity.
-#[cfg_attr(ported = "hv_cli_id", no_mangle)]
 pub unsafe extern "C" fn hv_cli_id(self_: *mut NyHeapViewObject, _args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe { NyObjectClassifier_New((*self_).ms, self_.cast(), &raw mut HV_CLI_ID_DEF) })
 }
-check_sig!(hv_cli_id: CliCtor);
 
 // ---- cli_indisize -------------------------------------------------------
 
@@ -201,7 +202,6 @@ static mut HV_CLI_INDISIZE_DEF: NyObjectClassifierDef = classifier_def(
 );
 
 /// `HV.cli_indisize(memo)`: classifies by individual size.
-#[cfg_attr(ported = "hv_cli_indisize", no_mangle)]
 pub unsafe extern "C" fn hv_cli_indisize(self_: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mut memo: *mut PyObject = null_mut();
@@ -219,7 +219,6 @@ pub unsafe extern "C" fn hv_cli_indisize(self_: *mut NyHeapViewObject, args: *mu
         r
     })
 }
-check_sig!(hv_cli_indisize: CliCtor);
 
 // ---- cli_idset ----------------------------------------------------------
 
@@ -240,8 +239,6 @@ static mut HV_CLI_IDSET_DEF: NyObjectClassifierDef = classifier_def(
 );
 
 /// `HV.cli_idset()`: classifies by a singleton set of the object.
-#[cfg_attr(ported = "hv_cli_idset", no_mangle)]
 pub unsafe extern "C" fn hv_cli_idset(self_: *mut NyHeapViewObject, _args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe { NyObjectClassifier_New((*self_).ms, self_.cast(), &raw mut HV_CLI_IDSET_DEF) })
 }
-check_sig!(hv_cli_idset: CliCtor);

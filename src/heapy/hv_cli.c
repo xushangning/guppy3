@@ -10,7 +10,6 @@
 #include "heapy.h"
 #include "classifier.h"
 #include "hv.h"
-#include "port.h"
 
 static PyObject *
 hv_cli_none_classify(struct HeapycState *ms, NyHeapViewObject *self, PyObject *arg)
@@ -41,19 +40,11 @@ Return a classifier that classifies all objects the same.\n\
 \n\
 The classification of each object is None.");
 
-/* hv_cli_none: ported to Rust (rust/src/hv_cli.rs). While NY_RUST_hv_cli_none is defined
-   (PORTED in rust/build.rs) this C version is compiled as hv_cli_none_c. */
-#ifdef NY_RUST_hv_cli_none
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 PyObject *
-NY_C_NAME(hv_cli_none)(NyHeapViewObject *self, PyObject *args)
+hv_cli_none(NyHeapViewObject *self, PyObject *args)
 {
     return NyObjectClassifier_New(self->ms, (PyObject *)self, &hv_cli_none_def);
 }
-#undef NY_C_NAME
 
 static PyObject *
 hv_cli_type_classify(struct HeapycState *ms, NyHeapViewObject *hv, PyObject *obj)
@@ -90,16 +81,8 @@ The classification of each object is the type, as given by its\n\
 C-level member 'ob_type'. (This is the same as the type returned\n\
 by the Python-level builtin 'type'.)");
 
-/* hv_cli_type: ported to Rust (rust/src/hv_cli.rs). While NY_RUST_hv_cli_type is defined
-   (PORTED in rust/build.rs) this C version is compiled as hv_cli_type_c. */
-#ifdef NY_RUST_hv_cli_type
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 PyObject *
-NY_C_NAME(hv_cli_type)(NyHeapViewObject *self, PyObject *args)
+hv_cli_type(NyHeapViewObject *self, PyObject *args)
 {
     return NyObjectClassifier_New(self->ms, (PyObject *)self, &hv_cli_type_def);
 }
-#undef NY_C_NAME

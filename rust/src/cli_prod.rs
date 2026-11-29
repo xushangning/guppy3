@@ -9,8 +9,10 @@ use pyo3_ffi as py;
 use pyo3_ffi::PyObject;
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::classifier::NyObjectClassifier_New;
 use crate::guard::ffi_guard;
-use crate::hv_cli::{classifier_def, memo_setdefault, CliCtor};
+use crate::hv_cli::{classifier_def, memo_setdefault};
 use crate::util::{new_ref, tuplelike_new, Owned, TupleLikeHead, TUPLELIKE_ITEMS};
 
 #[repr(C)]
@@ -160,7 +162,6 @@ static mut HV_CLI_PROD_DEF: NyObjectClassifierDef = classifier_def(
 );
 
 /// `HV.cli_prod(memo)`: classifies by the allocating source line.
-#[cfg_attr(ported = "hv_cli_prod", no_mangle)]
 pub unsafe extern "C" fn hv_cli_prod(self_: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mut memo: *mut PyObject = null_mut();
@@ -181,4 +182,3 @@ pub unsafe extern "C" fn hv_cli_prod(self_: *mut NyHeapViewObject, args: *mut Py
         r
     })
 }
-check_sig!(hv_cli_prod: CliCtor);

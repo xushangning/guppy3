@@ -8,8 +8,26 @@ use pyo3_ffi as py;
 use pyo3_ffi::PyObject;
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::sets::NyMutNodeSet_New;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_setobj;
+#[allow(unused_imports)]
+use crate::nodegraph::NyNodeGraph_AddEdge;
+#[allow(unused_imports)]
+use crate::nodegraph::NyNodeGraph_Region;
+#[allow(unused_imports)]
+use crate::nodegraph::NyNodeGraph_SiblingNew;
+#[allow(unused_imports)]
+use crate::nodegraph::NyNodeGraph_Swap;
+#[allow(unused_imports)]
+use crate::classifier::NyObjectClassifier_New;
+#[allow(unused_imports)]
+use crate::iterate::gc_get_objects;
+#[allow(unused_imports)]
+use crate::hv::hv_heap;
 use crate::guard::ffi_guard;
-use crate::hv_cli::{classifier_def, classify, memoized_kind, CliCtor};
+use crate::hv_cli::{classifier_def, classify, memoized_kind};
 use crate::util::{new_ref, tuplelike_new, Owned, TupleLikeHead, TUPLELIKE_ITEMS};
 
 #[repr(C)]
@@ -94,7 +112,6 @@ static mut HV_CLI_DICTOF_DEF: NyObjectClassifierDef = classifier_def(
 );
 
 /// `HV.cli_dictof(owners, ownerclassifier, notdictkind, notownedkind)`
-#[cfg_attr(ported = "hv_cli_dictof", no_mangle)]
 pub unsafe extern "C" fn hv_cli_dictof(self_: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ms = (*self_).ms;
@@ -129,7 +146,6 @@ pub unsafe extern "C" fn hv_cli_dictof(self_: *mut NyHeapViewObject, args: *mut 
         r
     })
 }
-check_sig!(hv_cli_dictof: CliCtor);
 
 // ---- building the owner graph ------------------------------------------------
 
@@ -184,7 +200,6 @@ unsafe extern "C" fn hv_cli_dictof_update_rec(obj: *mut PyObject, ta: *mut Dicto
 /// Fill rg with an edge from every dict to its owner: first the __dict__ of
 /// every object (static types and gc objects), then None for dicts reached
 /// otherwise.
-#[cfg_attr(ported = "hv_cli_dictof_update", no_mangle)]
 pub unsafe extern "C" fn hv_cli_dictof_update(hv: *mut NyHeapViewObject, rg: *mut NyNodeGraphObject) -> std::ffi::c_int {
     ffi_guard(|| unsafe {
         let ms = (*hv).ms;
@@ -239,4 +254,3 @@ pub unsafe extern "C" fn hv_cli_dictof_update(hv: *mut NyHeapViewObject, rg: *mu
         0
     })
 }
-check_sig!(hv_cli_dictof_update: unsafe extern "C" fn(*mut NyHeapViewObject, *mut NyNodeGraphObject) -> std::ffi::c_int);

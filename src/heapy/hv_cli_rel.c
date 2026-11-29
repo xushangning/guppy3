@@ -19,7 +19,6 @@
 #include "relation.h"
 #include "stoptheworld.h"
 #include "utils.h"
-#include "port.h"
 
 const char hv_cli_inrel_doc[] = PyDoc_STR(
 "HV.cli_inrel(referrers, memo) -> ObjectClassifier\n"
@@ -38,15 +37,8 @@ const char hv_cli_inrel_doc[] = PyDoc_STR(
 PyDoc_STRVAR(rel_doc,
 "");
 
-/* rel_dealloc: ported to Rust (rust/src/relation.rs). While NY_RUST_rel_dealloc is defined
-   (PORTED in rust/build.rs) this C version is compiled as rel_dealloc_c. */
-#ifdef NY_RUST_rel_dealloc
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-void
-NY_C_NAME(rel_dealloc)(NyRelationObject *op)
+static void
+rel_dealloc(NyRelationObject *op)
 {
     PyTypeObject *tp = Py_TYPE(op);
     PyObject_GC_UnTrack(op);
@@ -56,17 +48,9 @@ NY_C_NAME(rel_dealloc)(NyRelationObject *op)
     Py_CLEAR(tp);
     Py_TRASHCAN_END
 }
-#undef NY_C_NAME
 
-/* NyRelation_SubTypeNew: ported to Rust (rust/src/relation.rs). While NY_RUST_NyRelation_SubTypeNew is defined
-   (PORTED in rust/build.rs) this C version is compiled as NyRelation_SubTypeNew_c. */
-#ifdef NY_RUST_NyRelation_SubTypeNew
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-PyObject *
-NY_C_NAME(NyRelation_SubTypeNew)(PyTypeObject *type, int kind, PyObject *relator)
+static PyObject *
+NyRelation_SubTypeNew(PyTypeObject *type, int kind, PyObject *relator)
 {
     NyRelationObject *rel = (NyRelationObject *)type->tp_alloc(type, 1);
     if (!rel)
@@ -75,31 +59,15 @@ NY_C_NAME(NyRelation_SubTypeNew)(PyTypeObject *type, int kind, PyObject *relator
     rel->relator = Py_NewRef(relator ? relator : Py_None);
     return (PyObject *)rel;
 }
-#undef NY_C_NAME
 
-/* NyRelation_New: ported to Rust (rust/src/relation.rs). While NY_RUST_NyRelation_New is defined
-   (PORTED in rust/build.rs) this C version is compiled as NyRelation_New_c. */
-#ifdef NY_RUST_NyRelation_New
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-NyRelationObject *
-NY_C_NAME(NyRelation_New)(struct HeapycState *ms, int kind, PyObject *relator)
+static NyRelationObject *
+NyRelation_New(struct HeapycState *ms, int kind, PyObject *relator)
 {
     return (NyRelationObject *)NyRelation_SubTypeNew(ms->Relation_Type, kind, relator);
 }
-#undef NY_C_NAME
 
-/* rel_new: ported to Rust (rust/src/relation.rs). While NY_RUST_rel_new is defined
-   (PORTED in rust/build.rs) this C version is compiled as rel_new_c. */
-#ifdef NY_RUST_rel_new
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-PyObject *
-NY_C_NAME(rel_new)(PyTypeObject *type, PyObject *args, PyObject *kwds)
+static PyObject *
+rel_new(PyTypeObject *type, PyObject *args, PyObject *kwds)
 {
     int kind;
     PyObject *relator;
@@ -117,49 +85,25 @@ NY_C_NAME(rel_new)(PyTypeObject *type, PyObject *args, PyObject *kwds)
     }
     return NyRelation_SubTypeNew(type, kind, relator);
 }
-#undef NY_C_NAME
 
 
-/* rel_traverse: ported to Rust (rust/src/relation.rs). While NY_RUST_rel_traverse is defined
-   (PORTED in rust/build.rs) this C version is compiled as rel_traverse_c. */
-#ifdef NY_RUST_rel_traverse
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-int
-NY_C_NAME(rel_traverse)(NyRelationObject *op, visitproc visit, void *arg)
+static int
+rel_traverse(NyRelationObject *op, visitproc visit, void *arg)
 {
     Py_VISIT(Py_TYPE(op));
     Py_VISIT(op->relator);
     return 0;
 }
-#undef NY_C_NAME
 
-/* rel_clear: ported to Rust (rust/src/relation.rs). While NY_RUST_rel_clear is defined
-   (PORTED in rust/build.rs) this C version is compiled as rel_clear_c. */
-#ifdef NY_RUST_rel_clear
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-int
-NY_C_NAME(rel_clear)(NyRelationObject *op)
+static int
+rel_clear(NyRelationObject *op)
 {
     Py_CLEAR(op->relator);
     return 0;
 }
-#undef NY_C_NAME
 
-/* rel_hash: ported to Rust (rust/src/relation.rs). While NY_RUST_rel_hash is defined
-   (PORTED in rust/build.rs) this C version is compiled as rel_hash_c. */
-#ifdef NY_RUST_rel_hash
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-Py_hash_t
-NY_C_NAME(rel_hash)(NyRelationObject *op)
+static Py_hash_t
+rel_hash(NyRelationObject *op)
 {
     Py_hash_t x = PyObject_Hash(op->relator);
     if (x == -1)
@@ -169,17 +113,9 @@ NY_C_NAME(rel_hash)(NyRelationObject *op)
         x = -2;
     return x;
 }
-#undef NY_C_NAME
 
-/* rel_richcompare: ported to Rust (rust/src/relation.rs). While NY_RUST_rel_richcompare is defined
-   (PORTED in rust/build.rs) this C version is compiled as rel_richcompare_c. */
-#ifdef NY_RUST_rel_richcompare
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
-PyObject *
-NY_C_NAME(rel_richcompare)(PyObject *v, PyObject *w, int op)
+static PyObject *
+rel_richcompare(PyObject *v, PyObject *w, int op)
 {
     struct HeapycState *ms = NyType_AssertModuleState(Py_TYPE(v), &heapyc_def);
     NyRelationObject *vr, *wr;
@@ -208,7 +144,6 @@ NY_C_NAME(rel_richcompare)(PyObject *v, PyObject *w, int op)
     }
     return PyObject_RichCompare(vr->relator, wr->relator, op);
 }
-#undef NY_C_NAME
 
 static PyMethodDef rel_methods[] = {
     {0} /* sentinel */
@@ -247,7 +182,14 @@ PyType_Spec NyRelation_Spec = {
     .slots     = rel_slots,
 };
 
-/* InRelObject: see port.h */
+typedef struct {
+    /* Mimics a tuple - xxx should perhaps make a proper object/use tuple macros?! */
+    NYTUPLELIKE_HEAD
+    NyHeapViewObject *hv;
+    NyNodeGraphObject *rg;
+    NyRelationObject *rel;
+    PyObject *memokind, *memorel, *memorel_stw;
+} InRelObject;
 NYTUPLELIKE_ASSERT(InRelObject, hv);
 
 typedef struct {
@@ -480,7 +422,7 @@ hv_cli_inrel_le(PyObject *self, PyObject *a, PyObject *b)
 }
 
 
-NyObjectClassifierDef hv_cli_inrel_def = {  /* used by the C hv_cli_inrel */
+static NyObjectClassifierDef hv_cli_inrel_def = {
     0,
     sizeof(NyObjectClassifierDef),
     "hv_cli_rcs",
@@ -491,15 +433,8 @@ NyObjectClassifierDef hv_cli_inrel_def = {  /* used by the C hv_cli_inrel */
 };
 
 
-/* hv_cli_inrel: ported to Rust (rust/src/relation.rs). While NY_RUST_hv_cli_inrel is defined
-   (PORTED in rust/build.rs) this C version is compiled as hv_cli_inrel_c. */
-#ifdef NY_RUST_hv_cli_inrel
-# define NY_C_NAME(name) name##_c
-#else
-# define NY_C_NAME(name) name
-#endif
 PyObject *
-NY_C_NAME(hv_cli_inrel)(NyHeapViewObject *hv, PyObject *args)
+hv_cli_inrel(NyHeapViewObject *hv, PyObject *args)
 {
     PyObject *r;
     InRelObject *s, tmp;
@@ -530,4 +465,3 @@ err:
     Py_CLEAR(s);
     return NULL;
 }
-#undef NY_C_NAME

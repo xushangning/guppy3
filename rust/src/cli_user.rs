@@ -7,6 +7,8 @@ use pyo3_ffi as py;
 use pyo3_ffi::PyObject;
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::classifier::NyObjectClassifier_New;
 use crate::guard::ffi_guard;
 use crate::hv_cli::{classifier_def, classify};
 use crate::util::{new_ref, none, tuplelike_new, Owned, TupleLikeHead, TUPLELIKE_ITEMS};
@@ -55,7 +57,6 @@ static mut HV_CLI_USER_DEF: NyObjectClassifierDef = classifier_def(
 );
 
 /// `HV.cli_user_defined(cond_cli, cond_kind, classify, memoized_kind)`
-#[cfg_attr(ported = "hv_cli_user_defined", no_mangle)]
 pub unsafe extern "C" fn hv_cli_user_defined(self_: *mut NyHeapViewObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mut cond_cli: *mut NyObjectClassifierObject = null_mut();
@@ -90,4 +91,3 @@ pub unsafe extern "C" fn hv_cli_user_defined(self_: *mut NyHeapViewObject, args:
         r
     })
 }
-check_sig!(hv_cli_user_defined: unsafe extern "C" fn(*mut NyHeapViewObject, *mut PyObject, *mut PyObject) -> *mut PyObject);

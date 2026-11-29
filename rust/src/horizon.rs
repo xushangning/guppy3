@@ -10,8 +10,43 @@ use pyo3_ffi as py;
 use pyo3_ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::sets::NyMutNodeSet_New;
+#[allow(unused_imports)]
+use crate::sets::NyMutNodeSet_NewFlags;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_clrobj;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_hasobj;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_setobj;
+#[allow(unused_imports)]
+use crate::iterate::iterable_iterate;
+#[allow(unused_imports)]
+use crate::iterate::iterable_materialize;
+#[allow(unused_imports)]
+use crate::data::rm;
+#[allow(unused_imports)]
+use crate::data::rm_mutex;
+#[allow(unused_imports)]
+use crate::data::tracer_mutex;
 use crate::guard::ffi_guard;
 use crate::util::Owned;
+
+/// A Horizon object; all live ones form a list headed by `rm.horizons`.
+#[repr(C)]
+pub struct NyHorizonObject {
+    ob_base: PyObject,
+    pub next: *mut NyHorizonObject,
+    pub hs: *mut NyNodeSetObject,
+    pub installed: bool,
+}
+
+/// The registry of horizons (horizon.c's `rm`).
+#[repr(C)]
+pub struct NyHorizonRegistry {
+    pub horizons: *mut NyHorizonObject,
+}
 
 type Tracer = unsafe extern "C" fn(*mut PyObject, PyRefTracerEvent, *mut std::ffi::c_void) -> c_int;
 
@@ -37,7 +72,6 @@ unsafe fn rm_lock() -> MutexGuard {
 }
 
 /// `Horizon(X)`: tp_new.
-#[cfg_attr(ported = "horizon_new", no_mangle)]
 pub unsafe extern "C" fn horizon_new(type_: *mut PyTypeObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ms: *mut HeapycState = crate::util::type_state(type_);
@@ -99,7 +133,6 @@ pub unsafe extern "C" fn horizon_new(type_: *mut PyTypeObject, args: *mut PyObje
         hz.cast()
     })
 }
-check_sig!(horizon_new: unsafe extern "C" fn(*mut PyTypeObject, *mut PyObject, *mut PyObject) -> *mut PyObject);
 
 #[repr(C)]
 struct NewsTravArg {
@@ -127,7 +160,6 @@ unsafe extern "C" fn horizon_news_trav(obj: *mut PyObject, ta: *mut NewsTravArg)
 }
 
 /// `H.news(X) -> NodeSet`: the objects in X not in the horizon.
-#[cfg_attr(ported = "horizon_news", no_mangle)]
 pub unsafe extern "C" fn horizon_news(self_: *mut NyHorizonObject, arg: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ms: *mut HeapycState = crate::util::type_state(py::Py_TYPE(self_.cast()));
@@ -152,7 +184,6 @@ pub unsafe extern "C" fn horizon_news(self_: *mut NyHorizonObject, arg: *mut PyO
         ta.result.cast()
     })
 }
-check_sig!(horizon_news: unsafe extern "C" fn(*mut NyHorizonObject, *mut PyObject) -> *mut PyObject);
 
 // ---- deallocation tracking (PyRefTracer) ------------------------------------
 
@@ -175,18 +206,15 @@ unsafe fn horizon_on_dealloc(v: *mut PyObject) {
 }
 
 /// The PyRefTracer callback installed while any horizon exists.
-#[cfg_attr(ported = "horizon_tracer", no_mangle)]
 pub unsafe extern "C" fn horizon_tracer(v: *mut PyObject, event: PyRefTracerEvent, _data: *mut std::ffi::c_void) -> c_int {
     if event == PyRefTracerEvent_PyRefTracer_DESTROY {
         horizon_on_dealloc(v);
     }
     0
 }
-check_sig!(horizon_tracer: Tracer);
 
 /// Install the tracer (with tracer_mutex held). Fails if another tracer is
 /// installed (racy against other tracers: there is no lock to take).
-#[cfg_attr(ported = "horizon_install", no_mangle)]
 pub unsafe extern "C" fn horizon_install() -> c_int {
     if PyRefTracer_GetTracer(null_mut()).is_some() {
         py::PyErr_SetString(py::PyExc_RuntimeError, c"PyRefTracer busy".as_ptr());
@@ -194,7 +222,6 @@ pub unsafe extern "C" fn horizon_install() -> c_int {
     }
     PyRefTracer_SetTracer(Some(horizon_tracer), null_mut())
 }
-check_sig!(horizon_install: unsafe extern "C" fn() -> c_int);
 
 unsafe fn horizon_uninstall() {
     let ours: Tracer = horizon_tracer;
@@ -226,7 +253,6 @@ unsafe fn horizon_remove(v: *mut NyHorizonObject) {
     }
 }
 
-#[cfg_attr(ported = "horizon_dealloc", no_mangle)]
 pub unsafe extern "C" fn horizon_dealloc(v: *mut NyHorizonObject) {
     let tp = py::Py_TYPE(v.cast());
     if (*v).installed {
@@ -236,10 +262,8 @@ pub unsafe extern "C" fn horizon_dealloc(v: *mut NyHorizonObject) {
     ((*tp).tp_free.expect("Horizon type without tp_free"))(v.cast());
     py::Py_DECREF(tp.cast());
 }
-check_sig!(horizon_dealloc: unsafe extern "C" fn(*mut NyHorizonObject));
 
 /// Add obj to the horizon's set (visit callback for its construction).
-#[cfg_attr(ported = "horizon_update_trav", no_mangle)]
 pub unsafe extern "C" fn horizon_update_trav(obj: *mut PyObject, ta: *mut NyHorizonObject) -> c_int {
     if NyNodeSet_setobj((*ta).hs, obj) == -1 {
         -1
@@ -247,4 +271,3 @@ pub unsafe extern "C" fn horizon_update_trav(obj: *mut PyObject, ta: *mut NyHori
         0
     }
 }
-check_sig!(horizon_update_trav: unsafe extern "C" fn(*mut PyObject, *mut NyHorizonObject) -> c_int);

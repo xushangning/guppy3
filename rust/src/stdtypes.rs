@@ -9,10 +9,14 @@ use pyo3_ffi as py;
 use pyo3_ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::data::NyStdTypes_HeapDef;
+#[allow(unused_imports)]
+use crate::data::heapy_py314_interp_qsbr_adj;
+#[allow(unused_imports)]
+use crate::xt::hv_is_dict_hidden;
 use crate::util::py_str;
 
-type Relate = unsafe extern "C" fn(*mut NyHeapRelate) -> c_int;
-type Traverse = unsafe extern "C" fn(*mut NyHeapTraverse) -> c_int;
 
 /// Report a relation; true if the visitor says stop.
 unsafe fn report(r: *mut NyHeapRelate, kind: u32, relator: *mut PyObject) -> bool {
@@ -31,7 +35,6 @@ macro_rules! gattr {
 
 /// Report keys and values of `dict` that are the target: keys by their
 /// position (kind `k`), values by their key (kind `v`).
-#[cfg_attr(ported = "dict_relate_kv", no_mangle)]
 pub unsafe extern "C" fn dict_relate_kv(r: *mut NyHeapRelate, dict: *mut PyObject, k: c_int, v: c_int) -> c_int {
     if dict.is_null() {
         return 0;
@@ -49,17 +52,13 @@ pub unsafe extern "C" fn dict_relate_kv(r: *mut NyHeapRelate, dict: *mut PyObjec
     }
     0
 }
-check_sig!(dict_relate_kv: unsafe extern "C" fn(*mut NyHeapRelate, *mut PyObject, c_int, c_int) -> c_int);
 
-#[cfg_attr(ported = "dict_relate", no_mangle)]
 pub unsafe extern "C" fn dict_relate(r: *mut NyHeapRelate) -> c_int {
     dict_relate_kv(r, (*r).src, NYHR_INDEXKEY as c_int, NYHR_INDEXVAL as c_int)
 }
-check_sig!(dict_relate: Relate);
 
 /// Dicts: hidden if they hold the view's _hiding_tag_; values are visited
 /// explicitly since 3.13 no longer traverses instance-dict values.
-#[cfg_attr(ported = "dict_traverse", no_mangle)]
 pub unsafe extern "C" fn dict_traverse(ta: *mut NyHeapTraverse) -> c_int {
     let (v, visit, arg) = ((*ta).obj, (*ta).visit, (*ta).arg);
     match hv_is_dict_hidden((*ta).hv.cast(), v) {
@@ -73,9 +72,7 @@ pub unsafe extern "C" fn dict_traverse(ta: *mut NyHeapTraverse) -> c_int {
     }
     ((*py::Py_TYPE(v)).tp_traverse.expect("dict without tp_traverse"))(v, crate::util::visitproc_of(visit), arg)
 }
-check_sig!(dict_traverse: Traverse);
 
-#[cfg_attr(ported = "dictproxy_relate", no_mangle)]
 pub unsafe extern "C" fn dictproxy_relate(r: *mut NyHeapRelate) -> c_int {
     let mapping = (*(*r).src.cast::<mappingproxyobject>()).mapping;
     if mapping == (*r).tgt && report(r, NYHR_INTERATTR, py_str("mapping")) {
@@ -83,7 +80,6 @@ pub unsafe extern "C" fn dictproxy_relate(r: *mut NyHeapRelate) -> c_int {
     }
     dict_relate_kv(r, mapping, NYHR_INDEXKEY as c_int, NYHR_INDEXVAL as c_int)
 }
-check_sig!(dictproxy_relate: Relate);
 
 /// Report each index at which `items` holds the target.
 unsafe fn relate_items(r: *mut NyHeapRelate, items: impl Iterator<Item = *mut PyObject>) -> c_int {
@@ -101,21 +97,16 @@ unsafe fn relate_items(r: *mut NyHeapRelate, items: impl Iterator<Item = *mut Py
     0
 }
 
-#[cfg_attr(ported = "list_relate", no_mangle)]
 pub unsafe extern "C" fn list_relate(r: *mut NyHeapRelate) -> c_int {
     let src = (*r).src;
     relate_items(r, (0..py::PyList_Size(src)).map(|i| py::PyList_GET_ITEM(src, i)))
 }
-check_sig!(list_relate: Relate);
 
-#[cfg_attr(ported = "tuple_relate", no_mangle)]
 pub unsafe extern "C" fn tuple_relate(r: *mut NyHeapRelate) -> c_int {
     let src = (*r).src;
     relate_items(r, (0..py::PyTuple_Size(src)).map(|i| py::PyTuple_GetItem(src, i)))
 }
-check_sig!(tuple_relate: Relate);
 
-#[cfg_attr(ported = "set_relate", no_mangle)]
 pub unsafe extern "C" fn set_relate(r: *mut NyHeapRelate) -> c_int {
     let (mut pos, mut i) = (0isize, 0isize);
     let (mut key, mut hash) = (null_mut(), 0);
@@ -128,9 +119,7 @@ pub unsafe extern "C" fn set_relate(r: *mut NyHeapRelate) -> c_int {
     }
     0
 }
-check_sig!(set_relate: Relate);
 
-#[cfg_attr(ported = "function_relate", no_mangle)]
 pub unsafe extern "C" fn function_relate(r: *mut NyHeapRelate) -> c_int {
     let v = &*(*r).src.cast::<PyFunctionObject>();
     gattr!(r, v.func_code, "__code__", NYHR_ATTRIBUTE);
@@ -146,9 +135,7 @@ pub unsafe extern "C" fn function_relate(r: *mut NyHeapRelate) -> c_int {
     gattr!(r, v.func_qualname, "__qualname__", NYHR_ATTRIBUTE);
     dict_relate_kv(r, v.func_dict, NYHR_HASATTR as c_int, NYHR_ATTRIBUTE as c_int)
 }
-check_sig!(function_relate: Relate);
 
-#[cfg_attr(ported = "module_relate", no_mangle)]
 pub unsafe extern "C" fn module_relate(r: *mut NyHeapRelate) -> c_int {
     let dct = py::PyModule_GetDict((*r).src);
     if dct == (*r).tgt && report(r, NYHR_ATTRIBUTE, py_str("__dict__")) {
@@ -156,7 +143,6 @@ pub unsafe extern "C" fn module_relate(r: *mut NyHeapRelate) -> c_int {
     }
     dict_relate_kv(r, dct, NYHR_HASATTR as c_int, NYHR_ATTRIBUTE as c_int)
 }
-check_sig!(module_relate: Relate);
 
 // ---- frames -------------------------------------------------------------------
 
@@ -174,7 +160,6 @@ unsafe fn localsplus(iv: *mut _PyInterpreterFrame) -> *mut _PyStackRef {
     (*iv).localsplus.as_mut_ptr()
 }
 
-#[cfg_attr(ported = "frame_relate", no_mangle)]
 pub unsafe extern "C" fn frame_relate(r: *mut NyHeapRelate) -> c_int {
     let v = (*r).src.cast::<PyFrameObject>();
     let iv = (*v).f_frame;
@@ -235,11 +220,9 @@ pub unsafe extern "C" fn frame_relate(r: *mut NyHeapRelate) -> c_int {
     }
     0
 }
-check_sig!(frame_relate: Relate);
 
 /// Frames: hidden if a local `_hiding_tag_` holds the view's tag; else the
 /// frame's references, including those CPython's frame_traverse skips.
-#[cfg_attr(ported = "frame_traverse", no_mangle)]
 pub unsafe extern "C" fn frame_traverse(ta: *mut NyHeapTraverse) -> c_int {
     let (visit, arg) = ((*ta).visit, (*ta).arg);
     let v = (*ta).obj.cast::<PyFrameObject>();
@@ -291,36 +274,28 @@ pub unsafe extern "C" fn frame_traverse(ta: *mut NyHeapTraverse) -> c_int {
     }
     0
 }
-check_sig!(frame_traverse: Traverse);
 
-#[cfg_attr(ported = "traceback_relate", no_mangle)]
 pub unsafe extern "C" fn traceback_relate(r: *mut NyHeapRelate) -> c_int {
     let v = &*(*r).src.cast::<PyTracebackObject>();
     gattr!(r, v.tb_next, "tb_next", NYHR_ATTRIBUTE);
     gattr!(r, v.tb_frame, "tb_frame", NYHR_ATTRIBUTE);
     0
 }
-check_sig!(traceback_relate: Relate);
 
-#[cfg_attr(ported = "cell_relate", no_mangle)]
 pub unsafe extern "C" fn cell_relate(r: *mut NyHeapRelate) -> c_int {
     gattr!(r, (*(*r).src.cast::<PyCellObject>()).ob_ref, "cell_contents", NYHR_ATTRIBUTE);
     0
 }
-check_sig!(cell_relate: Relate);
 
-#[cfg_attr(ported = "meth_relate", no_mangle)]
 pub unsafe extern "C" fn meth_relate(r: *mut NyHeapRelate) -> c_int {
     let v = &*(*r).src.cast::<PyCFunctionObject>();
     gattr!(r, v.m_self, "__self__", NYHR_ATTRIBUTE);
     gattr!(r, v.m_module, "__module__", NYHR_ATTRIBUTE);
     0
 }
-check_sig!(meth_relate: Relate);
 
 // ---- code objects -----------------------------------------------------------
 
-#[cfg_attr(ported = "code_traverse", no_mangle)]
 pub unsafe extern "C" fn code_traverse(ta: *mut NyHeapTraverse) -> c_int {
     let (visit, arg) = ((*ta).visit, (*ta).arg);
     let co = &*(*ta).obj.cast::<PyCodeObject>();
@@ -346,9 +321,7 @@ pub unsafe extern "C" fn code_traverse(ta: *mut NyHeapTraverse) -> c_int {
     }
     0
 }
-check_sig!(code_traverse: Traverse);
 
-#[cfg_attr(ported = "code_relate", no_mangle)]
 pub unsafe extern "C" fn code_relate(r: *mut NyHeapRelate) -> c_int {
     let v = &*(*r).src.cast::<PyCodeObject>();
     if !v._co_cached.is_null() {
@@ -370,7 +343,6 @@ pub unsafe extern "C" fn code_relate(r: *mut NyHeapRelate) -> c_int {
     gattr!(r, v.co_weakreflist, "co_weakreflist", NYHR_ATTRIBUTE);
     0
 }
-check_sig!(code_relate: Relate);
 
 // ---- types ----------------------------------------------------------------------
 
@@ -414,7 +386,6 @@ unsafe fn type_dict_subclasses(type_: *mut PyTypeObject) -> Option<(*mut PyObjec
 
 /// Types, adapted from CPython's type_traverse: also static types, and also
 /// tp_subclasses and the slots of heap types.
-#[cfg_attr(ported = "type_traverse", no_mangle)]
 pub unsafe extern "C" fn type_traverse(ta: *mut NyHeapTraverse) -> c_int {
     let (visit, arg) = ((*ta).visit, (*ta).arg);
     let type_ = (*ta).obj.cast::<PyTypeObject>();
@@ -432,9 +403,7 @@ pub unsafe extern "C" fn type_traverse(ta: *mut NyHeapTraverse) -> c_int {
     }
     0
 }
-check_sig!(type_traverse: Traverse);
 
-#[cfg_attr(ported = "type_relate", no_mangle)]
 pub unsafe extern "C" fn type_relate(r: *mut NyHeapRelate) -> c_int {
     let type_ = (*r).src.cast::<PyTypeObject>();
     let Some((dict, subclasses)) = type_dict_subclasses(type_) else { return -1 };
@@ -455,10 +424,8 @@ pub unsafe extern "C" fn type_relate(r: *mut NyHeapRelate) -> c_int {
     gattr!(r, et.ht_module, "ht_module", NYHR_INTERATTR);
     0
 }
-check_sig!(type_relate: Relate);
 
 /// Fill in the types of the NyStdTypes_HeapDef table (C data), in its order.
-#[cfg_attr(ported = "NyStdTypes_init_once", no_mangle)]
 pub unsafe extern "C" fn NyStdTypes_init_once() {
     let types: [*mut PyTypeObject; 14] = [
         &raw mut py::PyDict_Type,
@@ -481,4 +448,3 @@ pub unsafe extern "C" fn NyStdTypes_init_once() {
         (*table.add(i)).type_ = t;
     }
 }
-check_sig!(NyStdTypes_init_once: unsafe extern "C" fn());

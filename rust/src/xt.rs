@@ -10,13 +10,41 @@ use pyo3_ffi as py;
 use pyo3_ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::sets::NyMutNodeSet_New;
+#[allow(unused_imports)]
+use crate::sets::NyMutNodeSet_NewHiding;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_clrobj;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_iterate;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_setobj;
+#[allow(unused_imports)]
+use crate::data::NyStdTypes_HeapDef;
+#[allow(unused_imports)]
+use crate::stdtypes::dict_relate_kv;
+#[allow(unused_imports)]
+use crate::iterate::iterable_iterate;
+#[allow(unused_imports)]
+use crate::data::rm;
+#[allow(unused_imports)]
+use crate::data::xt_error;
+#[allow(unused_imports)]
+use crate::hv::xt_he_traverse;
 use crate::guard::ffi_guard;
 use crate::stw::{StackNodeSet, StopWorld, WorkList};
 use crate::util::py_str;
 
 type Visit = Option<unsafe extern "C" fn(*mut PyObject, *mut c_void) -> c_int>;
 type XtTraverse = unsafe extern "C" fn(*mut ExtraType, *mut PyObject, Visit, *mut c_void) -> c_int;
-type XtRelate = unsafe extern "C" fn(*mut ExtraType, *mut NyHeapRelate) -> c_int;
+
+/// ExtraType.xt_trav_code values.
+pub const XT_HE: u32 = 1;
+pub const XT_TP: u32 = 2;
+pub const XT_NO: u32 = 3;
+pub const XT_HD: u32 = 4;
+pub const XT_HI: u32 = 5;
 
 const XT_SIZE: usize = 1024;
 const XT_MASK: usize = XT_SIZE - 1;
@@ -45,7 +73,6 @@ unsafe fn type_name(t: *mut PyTypeObject) -> String {
 
 /// Debug check that a memo key is one whose hash and equality run no
 /// Python code (only builtin immutable types).
-#[cfg_attr(ported = "NY_ASSERT_IMMUTABLE_BUILTIN", no_mangle)]
 pub unsafe extern "C" fn NY_ASSERT_IMMUTABLE_BUILTIN(ms: *mut HeapycState, obj: *mut PyObject) {
     if obj == py::Py_None() || obj == py::Py_True() || obj == py::Py_False() {
         return;
@@ -67,7 +94,6 @@ pub unsafe extern "C" fn NY_ASSERT_IMMUTABLE_BUILTIN(ms: *mut HeapycState, obj: 
     }
     py::Py_FatalError((*t).tp_name);
 }
-check_sig!(NY_ASSERT_IMMUTABLE_BUILTIN: unsafe extern "C" fn(*mut HeapycState, *mut PyObject));
 
 // ---- HeapView type slots ------------------------------------------------------
 
@@ -84,7 +110,6 @@ unsafe fn xt_records<'a>(hv: *mut NyHeapViewObject) -> impl Iterator<Item = *mut
     })
 }
 
-#[cfg_attr(ported = "hv_gc_traverse", no_mangle)]
 pub unsafe extern "C" fn hv_gc_traverse(hv: *mut NyHeapViewObject, visit: Visit, arg: *mut c_void) -> c_int {
     visit!(visit, arg, py::Py_TYPE(hv.cast()));
     let h = &*hv;
@@ -96,7 +121,6 @@ pub unsafe extern "C" fn hv_gc_traverse(hv: *mut NyHeapViewObject, visit: Visit,
     }
     0
 }
-check_sig!(hv_gc_traverse: unsafe extern "C" fn(*mut NyHeapViewObject, Visit, *mut c_void) -> c_int);
 
 unsafe fn xt_free_table(table: *mut *mut ExtraType, size: usize) {
     if table.is_null() {
@@ -114,7 +138,6 @@ unsafe fn xt_free_table(table: *mut *mut ExtraType, size: usize) {
     py::PyMem_Free(table.cast());
 }
 
-#[cfg_attr(ported = "hv_gc_clear", no_mangle)]
 pub unsafe extern "C" fn hv_gc_clear(hv: *mut NyHeapViewObject) -> c_int {
     let h = &mut *hv;
     let table = std::mem::replace(&mut h.xt_table, null_mut());
@@ -124,9 +147,7 @@ pub unsafe extern "C" fn hv_gc_clear(hv: *mut NyHeapViewObject) -> c_int {
     xt_free_table(table, h.xt_size);
     0
 }
-check_sig!(hv_gc_clear: unsafe extern "C" fn(*mut NyHeapViewObject) -> c_int);
 
-#[cfg_attr(ported = "hv_dealloc", no_mangle)]
 pub unsafe extern "C" fn hv_dealloc(v: *mut PyObject) {
     if py::PyObject_CallFinalizerFromDealloc(v) != 0 {
         return; // resurrected
@@ -137,13 +158,11 @@ pub unsafe extern "C" fn hv_dealloc(v: *mut PyObject) {
     ((*tp).tp_free.expect("HeapView type without tp_free"))(v.cast());
     py::Py_DECREF(tp.cast());
 }
-check_sig!(hv_dealloc: unsafe extern "C" fn(*mut PyObject));
 
 // ---- sizes ----------------------------------------------------------------------
 
 /// Size of an object without a heap definition: sys.getsizeof, or the
 /// basic+item size for objects that do not support it.
-#[cfg_attr(ported = "hv_default_size", no_mangle)]
 pub unsafe extern "C" fn hv_default_size(obj: *mut PyObject) -> usize {
     if !py::PyErr_Occurred().is_null() {
         return usize::MAX;
@@ -165,13 +184,10 @@ pub unsafe extern "C" fn hv_default_size(obj: *mut PyObject) -> usize {
     }
     z
 }
-check_sig!(hv_default_size: unsafe extern "C" fn(*mut PyObject) -> usize);
 
-#[cfg_attr(ported = "xt_error_size", no_mangle)]
 pub unsafe extern "C" fn xt_error_size(_obj: *mut PyObject) -> usize {
     usize::MAX
 }
-check_sig!(xt_error_size: unsafe extern "C" fn(*mut PyObject) -> usize);
 
 // ---- relate: how src refers to tgt --------------------------------------------
 
@@ -196,7 +212,6 @@ unsafe fn owht_relate(r: *mut NyHeapRelate, type_: *mut PyTypeObject) -> bool {
 }
 
 /// Members, then the instance __dict__ and its items.
-#[cfg_attr(ported = "xt_default_relate", no_mangle)]
 pub unsafe extern "C" fn xt_default_relate(xt: *mut ExtraType, r: *mut NyHeapRelate) -> c_int {
     if owht_relate(r, (*xt).xt_type) {
         return 1;
@@ -214,16 +229,12 @@ pub unsafe extern "C" fn xt_default_relate(xt: *mut ExtraType, r: *mut NyHeapRel
     }
     0
 }
-check_sig!(xt_default_relate: XtRelate);
 
-#[cfg_attr(ported = "xt_hd_relate", no_mangle)]
 pub unsafe extern "C" fn xt_hd_relate(xt: *mut ExtraType, r: *mut NyHeapRelate) -> c_int {
     ((*(*xt).xt_hd).relate.expect("heapdef without relate"))(r)
 }
-check_sig!(xt_hd_relate: XtRelate);
 
 /// For subtypes: their own members, then the base type's relate.
-#[cfg_attr(ported = "xt_inherited_relate", no_mangle)]
 pub unsafe extern "C" fn xt_inherited_relate(xt: *mut ExtraType, r: *mut NyHeapRelate) -> c_int {
     if owht_relate(r, (*xt).xt_type) {
         return 1;
@@ -231,28 +242,21 @@ pub unsafe extern "C" fn xt_inherited_relate(xt: *mut ExtraType, r: *mut NyHeapR
     let base = (*xt).xt_base;
     ((*base).xt_relate.expect("ExtraType without xt_relate"))(base, r)
 }
-check_sig!(xt_inherited_relate: XtRelate);
 
-#[cfg_attr(ported = "xt_error_relate", no_mangle)]
 pub unsafe extern "C" fn xt_error_relate(_xt: *mut ExtraType, _r: *mut NyHeapRelate) -> c_int {
     -1
 }
-check_sig!(xt_error_relate: XtRelate);
 
 // ---- traverse -------------------------------------------------------------------
 
-#[cfg_attr(ported = "xt_error_traverse", no_mangle)]
 pub unsafe extern "C" fn xt_error_traverse(_xt: *mut ExtraType, _obj: *mut PyObject, _visit: Visit, _arg: *mut c_void) -> c_int {
     -1
 }
-check_sig!(xt_error_traverse: XtTraverse);
 
-#[cfg_attr(ported = "xt_tp_traverse", no_mangle)]
 pub unsafe extern "C" fn xt_tp_traverse(_xt: *mut ExtraType, obj: *mut PyObject, visit: Visit, arg: *mut c_void) -> c_int {
     let trav = (*py::Py_TYPE(obj)).tp_traverse.expect("type without tp_traverse");
     trav(obj, crate::util::visitproc_of(visit), arg)
 }
-check_sig!(xt_tp_traverse: XtTraverse);
 
 /// Let pending signals (Ctrl-C) interrupt a long traversal.
 unsafe fn maybe_check_signals() -> c_int {
@@ -265,7 +269,6 @@ unsafe fn maybe_check_signals() -> c_int {
 }
 
 /// Traverse through the type's heap definition (NyHeapDef.traverse).
-#[cfg_attr(ported = "xt_hd_traverse", no_mangle)]
 pub unsafe extern "C" fn xt_hd_traverse(xt: *mut ExtraType, obj: *mut PyObject, visit: Visit, arg: *mut c_void) -> c_int {
     let hv = (*xt).xt_hv;
     let mut ta = NyHeapTraverse { flags: 0, hv: hv.cast(), obj, arg, visit, _hiding_tag_: (*hv)._hiding_tag_ };
@@ -280,10 +283,8 @@ pub unsafe extern "C" fn xt_hd_traverse(xt: *mut ExtraType, obj: *mut PyObject, 
     py::Py_DECREF(obj);
     r
 }
-check_sig!(xt_hd_traverse: XtTraverse);
 
 /// Traverse obj with its ExtraType, after making the instance dict visible.
-#[cfg_attr(ported = "xt_traverse", no_mangle)]
 pub unsafe extern "C" fn xt_traverse(xt: *mut ExtraType, obj: *mut PyObject, visit: Visit, arg: *mut c_void) -> c_int {
     let t = py::Py_TYPE(obj);
     if (*t).tp_flags & py::Py_TPFLAGS_MANAGED_DICT != 0 {
@@ -311,7 +312,6 @@ pub unsafe extern "C" fn xt_traverse(xt: *mut ExtraType, obj: *mut PyObject, vis
         _ => ((*xt).xt_traverse.expect("ExtraType without xt_traverse"))(xt, obj, visit, arg),
     }
 }
-check_sig!(xt_traverse: XtTraverse);
 
 // ---- the ExtraType table ----------------------------------------------------------
 
@@ -417,7 +417,6 @@ unsafe fn new_extra_type(hv: *mut NyHeapViewObject, type_: *mut PyTypeObject) ->
 }
 
 /// The ExtraType of `type_`, created on first use; &xt_error on failure.
-#[cfg_attr(ported = "hv_extra_type", no_mangle)]
 pub unsafe extern "C" fn hv_extra_type(hv: *mut NyHeapViewObject, type_: *mut PyTypeObject) -> *mut ExtraType {
     let mut xt = *(*hv).xt_table.add(xt_hash(type_));
     while !xt.is_null() {
@@ -433,11 +432,9 @@ pub unsafe extern "C" fn hv_extra_type(hv: *mut NyHeapViewObject, type_: *mut Py
         xt
     }
 }
-check_sig!(hv_extra_type: unsafe extern "C" fn(*mut NyHeapViewObject, *mut PyTypeObject) -> *mut ExtraType);
 
 /// SystemError for an object whose type was never PyType_Ready'd (NULL
 /// metatype). Only tp_name is read: anything else would crash.
-#[cfg_attr(ported = "hv_set_null_metatype_error", no_mangle)]
 pub unsafe extern "C" fn hv_set_null_metatype_error(type_: *mut PyTypeObject) {
     set_error(
         py::PyExc_SystemError,
@@ -450,25 +447,19 @@ pub unsafe extern "C" fn hv_set_null_metatype_error(type_: *mut PyTypeObject) {
         ),
     );
 }
-check_sig!(hv_set_null_metatype_error: unsafe extern "C" fn(*mut PyTypeObject));
 
 // ---- per-object entry points ------------------------------------------------------
 
-#[cfg_attr(ported = "hv_mutnodeset_new", no_mangle)]
 pub unsafe extern "C" fn hv_mutnodeset_new(hv: *mut NyHeapViewObject) -> *mut NyNodeSetObject {
     NyMutNodeSet_NewHiding((*(*(*hv).ms).nodeset_exports).ms, (*hv)._hiding_tag_)
 }
-check_sig!(hv_mutnodeset_new: unsafe extern "C" fn(*mut NyHeapViewObject) -> *mut NyNodeSetObject);
 
-#[cfg_attr(ported = "hv_std_size", no_mangle)]
 pub unsafe extern "C" fn hv_std_size(hv: *mut NyHeapViewObject, obj: *mut PyObject) -> usize {
     let xt = hv_extra_type(hv, py::Py_TYPE(obj));
     ((*xt).xt_size.expect("ExtraType without xt_size"))(obj)
 }
-check_sig!(hv_std_size: unsafe extern "C" fn(*mut NyHeapViewObject, *mut PyObject) -> usize);
 
 /// Report the relations from hr.src to hr.tgt to hr.visit.
-#[cfg_attr(ported = "hv_std_relate", no_mangle)]
 pub unsafe extern "C" fn hv_std_relate(hr: *mut NyHeapRelate) -> c_int {
     let xt = hv_extra_type((*hr).hv.cast(), py::Py_TYPE((*hr).src));
     if py::Py_TYPE((*hr).src).cast() == (*hr).tgt
@@ -478,18 +469,14 @@ pub unsafe extern "C" fn hv_std_relate(hr: *mut NyHeapRelate) -> c_int {
     }
     ((*xt).xt_relate.expect("ExtraType without xt_relate"))(xt, hr)
 }
-check_sig!(hv_std_relate: unsafe extern "C" fn(*mut NyHeapRelate) -> c_int);
 
-#[cfg_attr(ported = "hv_std_traverse", no_mangle)]
 pub unsafe extern "C" fn hv_std_traverse(hv: *mut NyHeapViewObject, obj: *mut PyObject, visit: Visit, arg: *mut c_void) -> c_int {
     xt_traverse(hv_extra_type(hv, py::Py_TYPE(obj)), obj, visit, arg)
 }
-check_sig!(hv_std_traverse: unsafe extern "C" fn(*mut NyHeapViewObject, *mut PyObject, Visit, *mut c_void) -> c_int);
 
 /// Whether dict has `_hiding_tag_` set to the view's tag. Iterates instead
 /// of looking up, since a lookup may run Python code while the world is
 /// stopped.
-#[cfg_attr(ported = "hv_is_dict_hidden", no_mangle)]
 pub unsafe extern "C" fn hv_is_dict_hidden(hv: *mut NyHeapViewObject, obj: *mut PyObject) -> c_int {
     let (mut pos, mut key, mut value) = (0isize, null_mut(), null_mut());
     while py::PyDict_Next(obj, &mut pos, &mut key, &mut value) != 0 {
@@ -499,11 +486,9 @@ pub unsafe extern "C" fn hv_is_dict_hidden(hv: *mut NyHeapViewObject, obj: *mut 
     }
     0
 }
-check_sig!(hv_is_dict_hidden: unsafe extern "C" fn(*mut NyHeapViewObject, *mut PyObject) -> c_int);
 
 /// Whether obj is hidden from the view: by a _hiding_tag_ slot or dict
 /// entry, by registration as a hidden type, or being the RootState.
-#[cfg_attr(ported = "hv_is_obj_hidden", no_mangle)]
 pub unsafe extern "C" fn hv_is_obj_hidden(hv: *mut NyHeapViewObject, obj: *mut PyObject) -> c_int {
     let type_ = py::Py_TYPE(obj);
     let xt = hv_extra_type(hv, type_);
@@ -527,7 +512,6 @@ pub unsafe extern "C" fn hv_is_obj_hidden(hv: *mut NyHeapViewObject, obj: *mut P
         }
     }
 }
-check_sig!(hv_is_obj_hidden: unsafe extern "C" fn(*mut NyHeapViewObject, *mut PyObject) -> c_int);
 
 #[repr(C)]
 struct CMSTravArg {
@@ -544,7 +528,6 @@ unsafe extern "C" fn hv_cms_rec(obj: *mut PyObject, ta: *mut CMSTravArg) -> c_in
 }
 
 /// Remove the hidden objects from a result set.
-#[cfg_attr(ported = "hv_cleanup_mutset", no_mangle)]
 pub unsafe extern "C" fn hv_cleanup_mutset(hv: *mut NyHeapViewObject, ns: *mut NyNodeSetObject) -> c_int {
     let mut hidden = WorkList::new();
     if hidden.init((*hv).ms) == -1 {
@@ -562,7 +545,6 @@ pub unsafe extern "C" fn hv_cleanup_mutset(hv: *mut NyHeapViewObject, ns: *mut N
     }
     0
 }
-check_sig!(hv_cleanup_mutset: unsafe extern "C" fn(*mut NyHeapViewObject, *mut NyNodeSetObject) -> c_int);
 
 // ---- construction -------------------------------------------------------------------
 
@@ -601,7 +583,6 @@ unsafe fn add_heapdefs_tuple(hv: *mut NyHeapViewObject, heapdefs: *mut PyObject)
 
 /// Create a HeapView of `type_` over `root` with the standard, heapyc and
 /// given heap definitions.
-#[cfg_attr(ported = "NyHeapView_SubTypeNew", no_mangle)]
 pub unsafe extern "C" fn NyHeapView_SubTypeNew(type_: *mut PyTypeObject, root: *mut PyObject, heapdefs: *mut PyTupleObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let ms: *mut HeapycState = crate::util::type_state(type_);
@@ -644,7 +625,6 @@ pub unsafe extern "C" fn NyHeapView_SubTypeNew(type_: *mut PyTypeObject, root: *
         }
     })
 }
-check_sig!(NyHeapView_SubTypeNew: unsafe extern "C" fn(*mut PyTypeObject, *mut PyObject, *mut PyTupleObject) -> *mut PyObject);
 
 // ---- iteration over the whole heap ------------------------------------------------
 
@@ -674,7 +654,6 @@ unsafe extern "C" fn iter_rec(obj: *mut PyObject, ta: *mut IterTravArg) -> c_int
 }
 
 /// Call visit for every object reachable from the root (hidden ones too).
-#[cfg_attr(ported = "NyHeapView_iterate", no_mangle)]
 pub unsafe extern "C" fn NyHeapView_iterate(hv: *mut NyHeapViewObject, visit: Visit, arg: *mut c_void) -> c_int {
     ffi_guard(|| unsafe {
         let _world = StopWorld::new();
@@ -704,7 +683,6 @@ pub unsafe extern "C" fn NyHeapView_iterate(hv: *mut NyHeapViewObject, visit: Vi
         0
     })
 }
-check_sig!(NyHeapView_iterate: unsafe extern "C" fn(*mut NyHeapViewObject, Visit, *mut c_void) -> c_int);
 
 unsafe extern "C" fn hv_update_static_types_visitor(obj: *mut PyObject, hv: *mut NyHeapViewObject) -> c_int {
     if py::PyType_Check(obj) != 0 && (*obj.cast::<PyTypeObject>()).tp_flags & py::Py_TPFLAGS_HEAPTYPE == 0 {
@@ -714,14 +692,11 @@ unsafe extern "C" fn hv_update_static_types_visitor(obj: *mut PyObject, hv: *mut
 }
 
 /// Add the static (non-heap) types among `it` to hv.static_types.
-#[cfg_attr(ported = "hv_update_static_types", no_mangle)]
 pub unsafe extern "C" fn hv_update_static_types(hv: *mut NyHeapViewObject, it: *mut PyObject) -> c_int {
     iterable_iterate((*hv).ms, it, as_visitproc!(hv_update_static_types_visitor, NyHeapViewObject), hv.cast())
 }
-check_sig!(hv_update_static_types: unsafe extern "C" fn(*mut NyHeapViewObject, *mut PyObject) -> c_int);
 
 /// Offset of the object member `member_name` in `type_` or its bases, or -1.
-#[cfg_attr(ported = "hv_get_member_offset", no_mangle)]
 pub unsafe extern "C" fn hv_get_member_offset(type_: *mut PyTypeObject, member_name: *mut c_char) -> isize {
     // tp_mro may be swapped concurrently on free-threaded 3.14; this path
     // is cold, so the C version stops the world, and so do we.
@@ -748,4 +723,3 @@ pub unsafe extern "C" fn hv_get_member_offset(type_: *mut PyTypeObject, member_n
     }
     -1
 }
-check_sig!(hv_get_member_offset: unsafe extern "C" fn(*mut PyTypeObject, *mut c_char) -> isize);

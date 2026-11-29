@@ -11,11 +11,16 @@ use std::mem::{size_of, zeroed};
 use pyo3_ffi::PyObject;
 
 use crate::ffi::*;
+#[allow(unused_imports)]
+use crate::sets::NyNodeSet_setobj;
+#[allow(unused_imports)]
+use crate::sets::NySTWMutNodeSet_Destroy;
+#[allow(unused_imports)]
+use crate::sets::NySTWMutNodeSet_InitOnStack;
 
 /// Whether this thread has "stopped the world" (stoptheworld.h). On the GIL
-/// build the world never actually stops; the flag exists for the debug
-/// assertions of the C reference code, which reads it under this name.
-#[cfg_attr(ported = "_world_stopped", no_mangle)]
+/// build the world never actually stops; the flag only backs debug
+/// assertions.
 #[thread_local]
 pub static mut _world_stopped: c_int = 0;
 
@@ -131,7 +136,6 @@ unsafe fn index_error(msg: &std::ffi::CStr) {
     py::PyErr_SetString(py::PyExc_IndexError, msg.as_ptr());
 }
 
-#[cfg_attr(ported = "NySTWWorkList_Push", no_mangle)]
 pub unsafe extern "C" fn NySTWWorkList_Push(w: *mut NySTWWorkList, ob: *mut PyObject) -> c_int {
     ffi_guard(|| unsafe {
         let w = &mut *w;
@@ -153,9 +157,7 @@ pub unsafe extern "C" fn NySTWWorkList_Push(w: *mut NySTWWorkList, ob: *mut PyOb
         0
     })
 }
-check_sig!(NySTWWorkList_Push: unsafe extern "C" fn(*mut NySTWWorkList, *mut PyObject) -> c_int);
 
-#[cfg_attr(ported = "NySTWWorkList_Pop", no_mangle)]
 pub unsafe extern "C" fn NySTWWorkList_Pop(w: *mut NySTWWorkList) -> *mut PyObject {
     let w = &mut *w;
     if w.used_size == 0 {
@@ -165,9 +167,7 @@ pub unsafe extern "C" fn NySTWWorkList_Pop(w: *mut NySTWWorkList) -> *mut PyObje
     w.used_size -= 1;
     *w.arr.offset(w.used_size)
 }
-check_sig!(NySTWWorkList_Pop: unsafe extern "C" fn(*mut NySTWWorkList) -> *mut PyObject);
 
-#[cfg_attr(ported = "NySTWWorkList_Peek", no_mangle)]
 pub unsafe extern "C" fn NySTWWorkList_Peek(w: *mut NySTWWorkList) -> *mut PyObject {
     let w = &*w;
     if w.used_size == 0 {
@@ -176,9 +176,7 @@ pub unsafe extern "C" fn NySTWWorkList_Peek(w: *mut NySTWWorkList) -> *mut PyObj
     }
     *w.arr.offset(w.used_size - 1)
 }
-check_sig!(NySTWWorkList_Peek: unsafe extern "C" fn(*mut NySTWWorkList) -> *mut PyObject);
 
-#[cfg_attr(ported = "NySTWWorkList_ReplaceLast", no_mangle)]
 pub unsafe extern "C" fn NySTWWorkList_ReplaceLast(w: *mut NySTWWorkList, ob: *mut PyObject) -> c_int {
     let w = &mut *w;
     if w.used_size == 0 {
@@ -191,4 +189,3 @@ pub unsafe extern "C" fn NySTWWorkList_ReplaceLast(w: *mut NySTWWorkList, ob: *m
     *w.arr.offset(w.used_size - 1) = ob;
     0
 }
-check_sig!(NySTWWorkList_ReplaceLast: unsafe extern "C" fn(*mut NySTWWorkList, *mut PyObject) -> c_int);

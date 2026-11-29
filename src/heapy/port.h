@@ -7,6 +7,8 @@ typedef struct NyNodeGraphObject NyNodeGraphObject;
 typedef struct NyNodeSetObject NyNodeSetObject;
 typedef struct NyObjectClassifierObject NyObjectClassifierObject;
 typedef struct NyRelationObject NyRelationObject;
+typedef struct NyHeapRelate NyHeapRelate;
+typedef struct NyHeapTraverse NyHeapTraverse;
 
 #include <stdbool.h>
 
@@ -112,6 +114,20 @@ PyObject *hv_register__hiding_tag__type(NyHeapViewObject *hv, PyObject *args, Py
 PyObject *hv_register_hidden_exact_type(NyHeapViewObject *hv, PyObject *args, PyObject *kwds);
 int xt_no_traverse(struct ExtraType *xt, PyObject *obj, visitproc visit, void *arg);
 int xt_he_traverse(struct ExtraType *xt, PyObject *obj, visitproc visit, void *arg);
+
+/* rust/src/xt.rs: HeapView traversal core and type slots */
+int hv_gc_traverse(NyHeapViewObject *hv, visitproc visit, void *arg);
+int hv_gc_clear(NyHeapViewObject *hv);
+void hv_dealloc(PyObject *v);
+size_t hv_default_size(PyObject *obj);
+size_t xt_error_size(PyObject *obj);
+int xt_default_relate(struct ExtraType *xt, NyHeapRelate *r);
+int xt_hd_relate(struct ExtraType *xt, NyHeapRelate *r);
+int xt_inherited_relate(struct ExtraType *xt, NyHeapRelate *r);
+int xt_error_relate(struct ExtraType *xt, NyHeapRelate *r);
+int xt_error_traverse(struct ExtraType *xt, PyObject *obj, visitproc visit, void *arg);
+int xt_tp_traverse(struct ExtraType *xt, PyObject *obj, visitproc visit, void *arg);
+int xt_hd_traverse(struct ExtraType *xt, PyObject *obj, visitproc visit, void *arg);
 /* hv_heap is declared in hv.h */
 PyObject *hv_indisize_sum(NyHeapViewObject *self, PyObject *arg);
 PyObject *hv_relate(NyHeapViewObject *self, PyObject *args, PyObject *kwds);

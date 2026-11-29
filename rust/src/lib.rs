@@ -15,6 +15,7 @@ mod util;
 mod iterate;
 mod sets;
 mod stw;
+mod xt;
 
 mod hv;
 #[macro_use]

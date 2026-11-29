@@ -179,6 +179,35 @@ const PORTED: &[&str] = &[
     "horizon_update_trav",
     // phase 3: owner graph
     "hv_cli_dictof_update",
+    // phase 3: HeapView traversal core (hv.c)
+    "NY_ASSERT_IMMUTABLE_BUILTIN",
+    "hv_gc_traverse",
+    "hv_gc_clear",
+    "hv_default_size",
+    "xt_error_size",
+    "xt_default_relate",
+    "xt_hd_relate",
+    "xt_inherited_relate",
+    "xt_error_relate",
+    "xt_error_traverse",
+    "xt_tp_traverse",
+    "xt_hd_traverse",
+    "hv_extra_type",
+    "xt_traverse",
+    "hv_mutnodeset_new",
+    "hv_std_size",
+    "hv_std_relate",
+    "hv_std_traverse",
+    "hv_is_dict_hidden",
+    "hv_is_obj_hidden",
+    "hv_cleanup_mutset",
+    "NyHeapView_SubTypeNew",
+    "hv_dealloc",
+    "NyHeapView_iterate",
+    "hv_update_static_types",
+    "hv_get_member_offset",
+    // phase 3
+    "hv_set_null_metatype_error",
 ];
 
 /// The target Python's include directory and sys.hexversion (PY_VERSION_HEX,
@@ -222,7 +251,8 @@ fn main() {
              |_PyObject_GetDictPtr|_PySys_GetSizeOf|PyMutex_LockFlags|_PyMutex_Unlock\
              |PyUnstable_Object_IsUniquelyReferenced|PyDict_SetDefaultRef|NY_ASSERT_IMMUTABLE_BUILTIN\
              |PyRefTracer_GetTracer|_PyMutex_Lock|gc_get_objects\
-             |_PyTraceMalloc_GetTraceback|PyImport_ImportModuleAttrString|PyRefTracer_SetTracer",
+             |_PyTraceMalloc_GetTraceback|PyImport_ImportModuleAttrString|PyRefTracer_SetTracer\
+             |_PyObject_GetManagedDict|PyUnicode_EqualToUTF8",
         )
         // One set of core CPython object types: take them from pyo3-ffi.
         .blocklist_type("_object|PyObject|PyVarObject|_typeobject|PyTypeObject|Py_ssize_t|Py_hash_t")

@@ -121,9 +121,16 @@ static ExtraType *hv_new_extra_type(NyHeapViewObject *hv, PyTypeObject *type);
 
 /* Helpers */
 
+/* NY_ASSERT_IMMUTABLE_BUILTIN: ported to Rust (rust/src/xt.rs). While NY_RUST_NY_ASSERT_IMMUTABLE_BUILTIN is defined
+   (PORTED in rust/build.rs) this C version is compiled as NY_ASSERT_IMMUTABLE_BUILTIN_c. */
+#ifdef NY_RUST_NY_ASSERT_IMMUTABLE_BUILTIN
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 #ifndef NDEBUG
 void
-NY_ASSERT_IMMUTABLE_BUILTIN(struct HeapycState *ms, PyObject *obj)
+NY_C_NAME(NY_ASSERT_IMMUTABLE_BUILTIN)(struct HeapycState *ms, PyObject *obj)
 {
     Py_ssize_t i;
 
@@ -148,12 +155,20 @@ NY_ASSERT_IMMUTABLE_BUILTIN(struct HeapycState *ms, PyObject *obj)
 
     Py_FatalError(Py_TYPE(obj)->tp_name);
 }
+#undef NY_C_NAME
 #endif
 
 /* HeapView methods */
 
-static int
-hv_gc_traverse(NyHeapViewObject *hv, visitproc visit, void *arg)
+/* hv_gc_traverse: ported to Rust (rust/src/xt.rs). While NY_RUST_hv_gc_traverse is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_gc_traverse_c. */
+#ifdef NY_RUST_hv_gc_traverse
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(hv_gc_traverse)(NyHeapViewObject *hv, visitproc visit, void *arg)
 {
     /* NOT LOCKED: Stop the world from GC */
     Py_VISIT(Py_TYPE(hv));
@@ -175,6 +190,7 @@ hv_gc_traverse(NyHeapViewObject *hv, visitproc visit, void *arg)
     }
     return 0;
 }
+#undef NY_C_NAME
 
 
 static void
@@ -195,8 +211,15 @@ xt_free_table(ExtraType **xt_table, size_t size)
     PyMem_Free(xt_table);
 }
 
-static int
-hv_gc_clear(NyHeapViewObject *hv)
+/* hv_gc_clear: ported to Rust (rust/src/xt.rs). While NY_RUST_hv_gc_clear is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_gc_clear_c. */
+#ifdef NY_RUST_hv_gc_clear
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(hv_gc_clear)(NyHeapViewObject *hv)
 {
     /* NOT LOCKED: Object is dying */
     void *xt = hv->xt_table;
@@ -212,9 +235,17 @@ hv_gc_clear(NyHeapViewObject *hv)
 
     return 0;
 }
+#undef NY_C_NAME
 
-static size_t
-hv_default_size(PyObject *obj)
+/* hv_default_size: ported to Rust (rust/src/xt.rs). While NY_RUST_hv_default_size is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_default_size_c. */
+#ifdef NY_RUST_hv_default_size
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+size_t
+NY_C_NAME(hv_default_size)(PyObject *obj)
 {
     NY_ASSERT_WORLD_RUNNING(); /* _PySys_GetSizeOf */
 
@@ -242,6 +273,7 @@ hv_default_size(PyObject *obj)
 #endif
     return z;
 }
+#undef NY_C_NAME
 
 static int
 owht_relate(NyHeapRelate *r, PyTypeObject *type)
@@ -271,14 +303,29 @@ static NyHeapDef default_hd = {
 
 
 
-static size_t
-xt_error_size(PyObject *obj)
+/* xt_error_size: ported to Rust (rust/src/xt.rs). While NY_RUST_xt_error_size is defined
+   (PORTED in rust/build.rs) this C version is compiled as xt_error_size_c. */
+#ifdef NY_RUST_xt_error_size
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+size_t
+NY_C_NAME(xt_error_size)(PyObject *obj)
 {
     return -1;
 }
+#undef NY_C_NAME
 
-static int
-xt_default_relate(struct ExtraType *xt, NyHeapRelate *r)
+/* xt_default_relate: ported to Rust (rust/src/xt.rs). While NY_RUST_xt_default_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as xt_default_relate_c. */
+#ifdef NY_RUST_xt_default_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(xt_default_relate)(struct ExtraType *xt, NyHeapRelate *r)
 {
     PyTypeObject *type = xt->xt_type;
     PyObject **dictptr;
@@ -296,32 +343,65 @@ xt_default_relate(struct ExtraType *xt, NyHeapRelate *r)
     }
     return 0;
 }
+#undef NY_C_NAME
 
-static int
-xt_hd_relate(struct ExtraType *xt, NyHeapRelate *r)
+/* xt_hd_relate: ported to Rust (rust/src/xt.rs). While NY_RUST_xt_hd_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as xt_hd_relate_c. */
+#ifdef NY_RUST_xt_hd_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(xt_hd_relate)(struct ExtraType *xt, NyHeapRelate *r)
 {
     return xt->xt_hd->relate(r);
 }
+#undef NY_C_NAME
 
-static int
-xt_inherited_relate(struct ExtraType *xt, NyHeapRelate *r)
+/* xt_inherited_relate: ported to Rust (rust/src/xt.rs). While NY_RUST_xt_inherited_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as xt_inherited_relate_c. */
+#ifdef NY_RUST_xt_inherited_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(xt_inherited_relate)(struct ExtraType *xt, NyHeapRelate *r)
 {
     if (owht_relate(r, xt->xt_type))
         return 1;
     return xt->xt_base->xt_relate(xt->xt_base, r);
 }
+#undef NY_C_NAME
 
-static int
-xt_error_relate(struct ExtraType *xt, NyHeapRelate *r)
+/* xt_error_relate: ported to Rust (rust/src/xt.rs). While NY_RUST_xt_error_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as xt_error_relate_c. */
+#ifdef NY_RUST_xt_error_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(xt_error_relate)(struct ExtraType *xt, NyHeapRelate *r)
 {
     return -1;
 }
+#undef NY_C_NAME
 
-static int
-xt_error_traverse(struct ExtraType *xt, PyObject *obj, visitproc visit, void *arg)
+/* xt_error_traverse: ported to Rust (rust/src/xt.rs). While NY_RUST_xt_error_traverse is defined
+   (PORTED in rust/build.rs) this C version is compiled as xt_error_traverse_c. */
+#ifdef NY_RUST_xt_error_traverse
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(xt_error_traverse)(struct ExtraType *xt, PyObject *obj, visitproc visit, void *arg)
 {
     return -1;
 }
+#undef NY_C_NAME
 
 /* xt_no_traverse: ported to Rust (rust/src/hv.rs). While NY_RUST_xt_no_traverse is defined
    (PORTED in rust/build.rs) this C version is compiled as xt_no_traverse_c. */
@@ -338,11 +418,19 @@ NY_C_NAME(xt_no_traverse)(struct ExtraType *xt, PyObject *obj, visitproc visit, 
 #undef NY_C_NAME
 
 
-static int
-xt_tp_traverse(struct ExtraType *xt, PyObject *obj, visitproc visit, void *arg)
+/* xt_tp_traverse: ported to Rust (rust/src/xt.rs). While NY_RUST_xt_tp_traverse is defined
+   (PORTED in rust/build.rs) this C version is compiled as xt_tp_traverse_c. */
+#ifdef NY_RUST_xt_tp_traverse
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(xt_tp_traverse)(struct ExtraType *xt, PyObject *obj, visitproc visit, void *arg)
 {
     return Py_TYPE(obj)->tp_traverse(obj, visit, arg);
 }
+#undef NY_C_NAME
 
 static int
 maybe_check_signals(struct HeapycState *ms)
@@ -367,8 +455,15 @@ maybe_check_signals(struct HeapycState *ms)
 
 }
 
-static int
-xt_hd_traverse(struct ExtraType *xt, PyObject *obj, visitproc visit, void *arg)
+/* xt_hd_traverse: ported to Rust (rust/src/xt.rs). While NY_RUST_xt_hd_traverse is defined
+   (PORTED in rust/build.rs) this C version is compiled as xt_hd_traverse_c. */
+#ifdef NY_RUST_xt_hd_traverse
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(xt_hd_traverse)(struct ExtraType *xt, PyObject *obj, visitproc visit, void *arg)
 {
     NyHeapTraverse ta;
     NyHeapViewObject *hv = (void *)xt->xt_hv;
@@ -399,6 +494,7 @@ out:
 #endif
     return r;
 }
+#undef NY_C_NAME
 
 /* xt_he_traverse: ported to Rust (rust/src/hv.rs). While NY_RUST_xt_he_traverse is defined
    (PORTED in rust/build.rs) this C version is compiled as xt_he_traverse_c. */
@@ -468,13 +564,20 @@ xt_findout_relate(ExtraType *xt)
         xt->xt_relate = xt_default_relate;
 }
 
+/* hv_set_null_metatype_error: ported to Rust (rust/src/xt.rs). While NY_RUST_hv_set_null_metatype_error is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_set_null_metatype_error_c. */
+#ifdef NY_RUST_hv_set_null_metatype_error
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 /* Raise for an object whose type was never PyType_Ready'd, i.e. its metatype
    (ob_type) is NULL - a broken but reachable object would otherwise segfault
    the walk in PyWeakref_NewRef below. Only tp_name is touched: it lives in
    the type struct and does not need the metatype. Do not repr the type or the
    object; that would dereference the NULL metatype too. */
 void
-hv_set_null_metatype_error(PyTypeObject *type)
+NY_C_NAME(hv_set_null_metatype_error)(PyTypeObject *type)
 {
     PyErr_Format(PyExc_SystemError,
                  "heapy: cannot inspect an object whose type '%.200s' (at %p) "
@@ -484,6 +587,7 @@ hv_set_null_metatype_error(PyTypeObject *type)
                  "PyVarObject_HEAD_INIT(NULL, ...) and never readied it.",
                  type->tp_name ? type->tp_name : "<unknown>", (void *)type);
 }
+#undef NY_C_NAME
 
 static ExtraType *
 hv_new_xt_for_type_at_xtp(NyHeapViewObject *hv, PyTypeObject *type, ExtraType **xtp)
@@ -538,8 +642,15 @@ xt_set_heapdef(ExtraType *xt, NyHeapDef *hd)
     xt_findout_relate(xt);
 }
 
+/* hv_extra_type: ported to Rust (rust/src/xt.rs). While NY_RUST_hv_extra_type is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_extra_type_c. */
+#ifdef NY_RUST_hv_extra_type
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 ExtraType *
-hv_extra_type(NyHeapViewObject *hv, PyTypeObject *type)
+NY_C_NAME(hv_extra_type)(NyHeapViewObject *hv, PyTypeObject *type)
 {
     NY_ASSERT_OBJ_LOCKED_OR_STW(hv);
 
@@ -569,6 +680,7 @@ hv_extra_type(NyHeapViewObject *hv, PyTypeObject *type)
         xt = &xt_error;
     return xt;
 }
+#undef NY_C_NAME
 
 static ExtraType *
 hv_new_extra_type(NyHeapViewObject *hv, PyTypeObject *type)
@@ -630,8 +742,15 @@ xt_size(ExtraType *xt, PyObject *obj)
 }
 
 
+/* xt_traverse: ported to Rust (rust/src/xt.rs). While NY_RUST_xt_traverse is defined
+   (PORTED in rust/build.rs) this C version is compiled as xt_traverse_c. */
+#ifdef NY_RUST_xt_traverse
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-xt_traverse(ExtraType *xt, PyObject *obj, visitproc visit, void *arg)
+NY_C_NAME(xt_traverse)(ExtraType *xt, PyObject *obj, visitproc visit, void *arg)
 {
     NY_ASSERT_WORLD_STOPPED();
     if (Py_TYPE(obj)->tp_flags & Py_TPFLAGS_MANAGED_DICT) {
@@ -670,32 +789,65 @@ xt_traverse(ExtraType *xt, PyObject *obj, visitproc visit, void *arg)
     else
         return xt->xt_traverse(xt, obj, visit, arg);
 }
+#undef NY_C_NAME
 
+/* hv_mutnodeset_new: ported to Rust (rust/src/xt.rs). While NY_RUST_hv_mutnodeset_new is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_mutnodeset_new_c. */
+#ifdef NY_RUST_hv_mutnodeset_new
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 NyNodeSetObject *
-hv_mutnodeset_new(NyHeapViewObject *hv)
+NY_C_NAME(hv_mutnodeset_new)(NyHeapViewObject *hv)
 {
     NY_ASSERT_OBJ_LOCKED_OR_STW(hv);
     return NyMutNodeSet_NewHiding(hv->ms->nodeset_exports->ms, hv->_hiding_tag_);
 }
+#undef NY_C_NAME
 
+/* hv_std_size: ported to Rust (rust/src/xt.rs). While NY_RUST_hv_std_size is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_std_size_c. */
+#ifdef NY_RUST_hv_std_size
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 size_t
-hv_std_size(NyHeapViewObject *hv, PyObject *obj)
+NY_C_NAME(hv_std_size)(NyHeapViewObject *hv, PyObject *obj)
 {
     return xt_size(hv_extra_type(hv, Py_TYPE(obj)), obj);
 }
+#undef NY_C_NAME
 
+/* hv_std_relate: ported to Rust (rust/src/xt.rs). While NY_RUST_hv_std_relate is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_std_relate_c. */
+#ifdef NY_RUST_hv_std_relate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-hv_std_relate(NyHeapRelate *hr)
+NY_C_NAME(hv_std_relate)(NyHeapRelate *hr)
 {
     return xt_relate(hv_extra_type((NyHeapViewObject *)hr->hv, Py_TYPE(hr->src)), hr);
 }
+#undef NY_C_NAME
 
+/* hv_std_traverse: ported to Rust (rust/src/xt.rs). While NY_RUST_hv_std_traverse is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_std_traverse_c. */
+#ifdef NY_RUST_hv_std_traverse
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-hv_std_traverse(NyHeapViewObject *hv,
+NY_C_NAME(hv_std_traverse)(NyHeapViewObject *hv,
                 PyObject *obj, visitproc visit, void *arg)
 {
     return xt_traverse(hv_extra_type(hv, Py_TYPE(obj)), obj, visit, arg);
 }
+#undef NY_C_NAME
 
 typedef struct {
     NyHeapViewObject *hv;
@@ -703,8 +855,15 @@ typedef struct {
     NySTWWorkList *rm;
 } CMSTravArg;
 
+/* hv_is_dict_hidden: ported to Rust (rust/src/xt.rs). While NY_RUST_hv_is_dict_hidden is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_is_dict_hidden_c. */
+#ifdef NY_RUST_hv_is_dict_hidden
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-hv_is_dict_hidden(NyHeapViewObject *hv, PyObject *obj)
+NY_C_NAME(hv_is_dict_hidden)(NyHeapViewObject *hv, PyObject *obj)
 {
     PyObject *key, *value;
     Py_ssize_t pos = 0;
@@ -722,9 +881,17 @@ hv_is_dict_hidden(NyHeapViewObject *hv, PyObject *obj)
     }
     return r;
 }
+#undef NY_C_NAME
 
+/* hv_is_obj_hidden: ported to Rust (rust/src/xt.rs). While NY_RUST_hv_is_obj_hidden is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_is_obj_hidden_c. */
+#ifdef NY_RUST_hv_is_obj_hidden
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-hv_is_obj_hidden(NyHeapViewObject *hv, PyObject *obj)
+NY_C_NAME(hv_is_obj_hidden)(NyHeapViewObject *hv, PyObject *obj)
 {
     PyTypeObject *type = Py_TYPE(obj);
     ExtraType *xt = hv_extra_type(hv, type);
@@ -748,6 +915,7 @@ hv_is_obj_hidden(NyHeapViewObject *hv, PyObject *obj)
     }
     return 0;
 }
+#undef NY_C_NAME
 
 
 static int
@@ -764,8 +932,15 @@ hv_cms_rec(PyObject *obj, CMSTravArg *ta)
 }
 
 
+/* hv_cleanup_mutset: ported to Rust (rust/src/xt.rs). While NY_RUST_hv_cleanup_mutset is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_cleanup_mutset_c. */
+#ifdef NY_RUST_hv_cleanup_mutset
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-hv_cleanup_mutset(NyHeapViewObject *hv, NyNodeSetObject *ns)
+NY_C_NAME(hv_cleanup_mutset)(NyHeapViewObject *hv, NyNodeSetObject *ns)
 {
     NY_ASSERT_WORLD_STOPPED();
 
@@ -789,6 +964,7 @@ err:
     NySTWWorkList_Destroy(&rm);
     return ret;
 }
+#undef NY_C_NAME
 
 static int
 hv_add_heapdef(NyHeapViewObject *hv, NyHeapDef *hd)
@@ -838,8 +1014,15 @@ hv_add_heapdefs_tuple(NyHeapViewObject *hv, PyTupleObject *heapdefs)
 
 
 
+/* NyHeapView_SubTypeNew: ported to Rust (rust/src/xt.rs). While NY_RUST_NyHeapView_SubTypeNew is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyHeapView_SubTypeNew_c. */
+#ifdef NY_RUST_NyHeapView_SubTypeNew
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 PyObject *
-NyHeapView_SubTypeNew(PyTypeObject *type, PyObject *root, PyTupleObject *heapdefs)
+NY_C_NAME(NyHeapView_SubTypeNew)(PyTypeObject *type, PyObject *root, PyTupleObject *heapdefs)
 {
     struct HeapycState *ms = NyType_AssertModuleState(type, &heapyc_def);
     NyHeapViewObject *hv = (NyHeapViewObject *)type->tp_alloc(type, 1);
@@ -891,6 +1074,7 @@ err:
     Py_CLEAR(hv);
     return NULL;
 }
+#undef NY_C_NAME
 
 /* hv_new: ported to Rust (rust/src/hv.rs). While NY_RUST_hv_new is defined
    (PORTED in rust/build.rs) this C version is compiled as hv_new_c. */
@@ -913,8 +1097,15 @@ NY_C_NAME(hv_new)(PyTypeObject *type, PyObject *args, PyObject *kwds)
 }
 #undef NY_C_NAME
 
-static void
-hv_dealloc(PyObject *v)
+/* hv_dealloc: ported to Rust (rust/src/xt.rs). While NY_RUST_hv_dealloc is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_dealloc_c. */
+#ifdef NY_RUST_hv_dealloc
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+void
+NY_C_NAME(hv_dealloc)(PyObject *v)
 {
     if (PyObject_CallFinalizerFromDealloc(v))
         return;  /* resurrected */
@@ -926,6 +1117,7 @@ hv_dealloc(PyObject *v)
     Py_CLEAR(tp);
     Py_TRASHCAN_END
 }
+#undef NY_C_NAME
 
 PyDoc_STRVAR(hv_delete_extra_type_doc,
 "HV.delete_extra_type(weakref)\n\
@@ -1004,8 +1196,15 @@ iter_rec(PyObject *obj, IterTravArg *ta) {
     return r;
 }
 
+/* NyHeapView_iterate: ported to Rust (rust/src/xt.rs). While NY_RUST_NyHeapView_iterate is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyHeapView_iterate_c. */
+#ifdef NY_RUST_NyHeapView_iterate
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-NyHeapView_iterate(NyHeapViewObject *hv, int (*visit)(PyObject *, void *),
+NY_C_NAME(NyHeapView_iterate)(NyHeapViewObject *hv, int (*visit)(PyObject *, void *),
                    void *arg)
 {
     IterTravArg ta;
@@ -1044,6 +1243,7 @@ err_start:
     NY_START_WORLD();
     return r;
 }
+#undef NY_C_NAME
 
 PyDoc_STRVAR(hv_heap_doc,
 "HV.heap() -> NodeSet\n\
@@ -1087,11 +1287,19 @@ hv_update_static_types_visitor(PyObject *obj, NyHeapViewObject *hv) {
     return 0;
 }
 
+/* hv_update_static_types: ported to Rust (rust/src/xt.rs). While NY_RUST_hv_update_static_types is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_update_static_types_c. */
+#ifdef NY_RUST_hv_update_static_types
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-hv_update_static_types(NyHeapViewObject *hv, PyObject *it)
+NY_C_NAME(hv_update_static_types)(NyHeapViewObject *hv, PyObject *it)
 {
     return iterable_iterate(hv->ms, it, (visitproc)hv_update_static_types_visitor, hv);
 }
+#undef NY_C_NAME
 
 
 /* hv_heap: ported to Rust (rust/src/hv.rs). While NY_RUST_hv_heap is defined
@@ -1434,8 +1642,15 @@ err_start:
 }
 #undef NY_C_NAME
 
+/* hv_get_member_offset: ported to Rust (rust/src/xt.rs). While NY_RUST_hv_get_member_offset is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_get_member_offset_c. */
+#ifdef NY_RUST_hv_get_member_offset
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 Py_ssize_t
-hv_get_member_offset(PyTypeObject *type, char *member_name)
+NY_C_NAME(hv_get_member_offset)(PyTypeObject *type, char *member_name)
 {
     Py_ssize_t r = -1;
     PyObject *mro;
@@ -1474,6 +1689,7 @@ out:
 #endif
     return r;
 }
+#undef NY_C_NAME
 
 PyDoc_STRVAR(hv_register__hiding_tag__type_doc,
 "HV.register__hiding_tag__type(type)\n\

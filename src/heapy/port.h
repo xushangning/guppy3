@@ -5,6 +5,7 @@ typedef struct ExtraType ExtraType;
 typedef struct NyHeapViewObject NyHeapViewObject;
 typedef struct NyNodeGraphObject NyNodeGraphObject;
 typedef struct NyNodeSetObject NyNodeSetObject;
+typedef struct NyObjectClassifierObject NyObjectClassifierObject;
 
 /* Prototypes of heapyc functions that used to be `static` in their C file and
    are now either implemented in Rust (rust/src) or called from Rust.
@@ -62,6 +63,15 @@ PyObject *ng_domain_covers(NyNodeGraphObject *ng, PyObject *X);
 PyObject *ng_clear_method(NyNodeGraphObject *ng, PyObject *arg_notused);
 
 /* rust/src/hv_cli.rs: hv_cli_none (declared in hv.h) */
+
+/* rust/src/hv_cli.rs, cli_and.rs, cli_dictof.rs: the hv_cli_* constructors
+   are declared in hv.h */
+Py_hash_t nodetuple_hash(PyTupleObject *v);
+PyObject *nodetuple_richcompare(PyObject *v, PyObject *w, int op);
+
+/* rust/src/classifier.rs */
+PyObject *cli_select(NyObjectClassifierObject *self, PyObject *args);
+PyObject *cli_epartition(NyObjectClassifierObject *self, PyObject *iterable);
 
 /* rust/src/rootstate.rs */
 PyObject *rootstate_getattr(PyObject *obj, PyObject *name);

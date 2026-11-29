@@ -62,6 +62,16 @@ const PORTED: &[&str] = &[
     "ng_relimg",
     "ng_domain_covers",
     "ng_clear_method",
+    // tier 2
+    "hv_cli_type",
+    "hv_cli_id",
+    "hv_cli_indisize",
+    "hv_cli_and",
+    "hv_cli_dictof",
+    "nodetuple_hash",
+    "nodetuple_richcompare",
+    "cli_select",
+    "cli_epartition",
 ];
 
 fn python_include_dir() -> String {

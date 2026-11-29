@@ -8,6 +8,7 @@ use pyo3_ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
 use crate::guard::ffi_guard;
+use crate::util::Owned;
 
 type Traverse = unsafe extern "C" fn(*mut ExtraType, *mut PyObject, visitproc, *mut c_void) -> c_int;
 type MethodKw =
@@ -178,24 +179,7 @@ use crate::stw::{StackNodeSet, StopWorld, WorkList};
 
 type Method = unsafe extern "C" fn(*mut NyHeapViewObject, *mut PyObject) -> *mut PyObject;
 
-/// Cast a Rust visit callback taking a typed argument to the C `visitproc`.
-macro_rules! as_visitproc {
-    ($f:expr, $arg:ty) => {
-        Some(std::mem::transmute::<
-            unsafe extern "C" fn(*mut PyObject, *mut $arg) -> c_int,
-            unsafe extern "C" fn(*mut PyObject, *mut c_void) -> c_int,
-        >($f))
-    };
-}
 
-/// Owned reference that is released on drop (Py_CLEAR at scope exit).
-struct Owned(*mut PyObject);
-
-impl Drop for Owned {
-    fn drop(&mut self) {
-        unsafe { py::Py_XDECREF(self.0) };
-    }
-}
 
 #[repr(C)]
 struct HeapTravArg {

@@ -9,6 +9,7 @@
 #include "heapy.h"
 #include "classifier.h"
 #include "hv.h"
+#include "port.h"
 
 const char hv_cli_and_doc[] = PyDoc_STR(
 "HV.cli_and(classifiers, memo) -> ObjectClassifier\n"
@@ -137,8 +138,15 @@ static NyObjectClassifierDef hv_cli_and_def = {
 };
 
 
+/* hv_cli_and: ported to Rust (rust/src/cli_and.rs). While NY_RUST_hv_cli_and is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_cli_and_c. */
+#ifdef NY_RUST_hv_cli_and
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 PyObject *
-hv_cli_and(NyHeapViewObject *hv, PyObject *args)
+NY_C_NAME(hv_cli_and)(NyHeapViewObject *hv, PyObject *args)
 {
     PyObject *r;
     CliAndObject *s, tmp;
@@ -168,9 +176,17 @@ hv_cli_and(NyHeapViewObject *hv, PyObject *args)
     Py_CLEAR(s);
     return r;
 }
+#undef NY_C_NAME
 
-static Py_hash_t
-nodetuple_hash(PyTupleObject *v)
+/* nodetuple_hash: ported to Rust (rust/src/cli_and.rs). While NY_RUST_nodetuple_hash is defined
+   (PORTED in rust/build.rs) this C version is compiled as nodetuple_hash_c. */
+#ifdef NY_RUST_nodetuple_hash
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+Py_hash_t
+NY_C_NAME(nodetuple_hash)(PyTupleObject *v)
 {
     Py_hash_t x;
     Py_ssize_t len = Py_SIZE(v);
@@ -186,6 +202,7 @@ nodetuple_hash(PyTupleObject *v)
         x = -2;
     return x;
 }
+#undef NY_C_NAME
 
 static int
 nodetuple_traverse(PyObject *o, visitproc visit, void *arg)
@@ -195,8 +212,15 @@ nodetuple_traverse(PyObject *o, visitproc visit, void *arg)
 }
 
 
-static PyObject *
-nodetuple_richcompare(PyObject *v, PyObject *w, int op)
+/* nodetuple_richcompare: ported to Rust (rust/src/cli_and.rs). While NY_RUST_nodetuple_richcompare is defined
+   (PORTED in rust/build.rs) this C version is compiled as nodetuple_richcompare_c. */
+#ifdef NY_RUST_nodetuple_richcompare
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(nodetuple_richcompare)(PyObject *v, PyObject *w, int op)
 {
     struct HeapycState *ms = NyType_AssertModuleState(Py_TYPE(v), &heapyc_def);
     PyTupleObject *vt, *wt;
@@ -253,6 +277,7 @@ nodetuple_richcompare(PyObject *v, PyObject *w, int op)
     }
     return Py_NewRef(cmp ? Py_True : Py_False);
 }
+#undef NY_C_NAME
 
 static PyType_Slot nodetuple_slots[] = {
     {Py_tp_hash,        nodetuple_hash},

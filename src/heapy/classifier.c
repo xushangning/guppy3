@@ -11,6 +11,7 @@
 #include "stoptheworld.h"
 #include "nodegraph.h"
 #include "utils.h"
+#include "port.h"
 
 PyDoc_STRVAR(cli_doc,
 "This is the type of objects created by the hv_cli_* factory methods of\n"
@@ -188,8 +189,15 @@ cli_epartition_iter(PyObject *obj, PATravArg *ta)
     return 0;
 }
 
-static PyObject *
-cli_epartition(NyObjectClassifierObject *self, PyObject *iterable)
+/* cli_epartition: ported to Rust (rust/src/classifier.rs). While NY_RUST_cli_epartition is defined
+   (PORTED in rust/build.rs) this C version is compiled as cli_epartition_c. */
+#ifdef NY_RUST_cli_epartition
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(cli_epartition)(NyObjectClassifierObject *self, PyObject *iterable)
 {
     struct HeapycState *ms = NyType_AssertModuleState(Py_TYPE(self), &heapyc_def);
     PATravArg ta;
@@ -212,6 +220,7 @@ Err:
     Py_CLEAR(mat);
     return NULL;
 }
+#undef NY_C_NAME
 
 PyDoc_STRVAR(cli_select_doc,
 "C.select(X:iterable, kind:object, cmp:string) -> list\n"
@@ -301,8 +310,15 @@ cli_cmp_as_int(PyObject *cmp)
     return -1;
 }
 
-static PyObject *
-cli_select(NyObjectClassifierObject *self, PyObject *args)
+/* cli_select: ported to Rust (rust/src/classifier.rs). While NY_RUST_cli_select is defined
+   (PORTED in rust/build.rs) this C version is compiled as cli_select_c. */
+#ifdef NY_RUST_cli_select
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(cli_select)(NyObjectClassifierObject *self, PyObject *args)
 {
     struct HeapycState *ms = NyType_AssertModuleState(Py_TYPE(self), &heapyc_def);
     SELTravArg ta;
@@ -351,6 +367,7 @@ err_kind:
     Py_CLEAR(ta.kind);
     return NULL;
 }
+#undef NY_C_NAME
 
 
 

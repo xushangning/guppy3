@@ -8,26 +8,12 @@ use pyo3_ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
 use crate::guard::ffi_guard;
+use crate::util::Owned;
 
 type Method = unsafe extern "C" fn(*mut NyNodeGraphObject, *mut PyObject) -> *mut PyObject;
 type Getter = unsafe extern "C" fn(*mut NyNodeGraphObject, *mut c_void) -> *mut PyObject;
 
-macro_rules! as_visitproc {
-    ($f:expr, $arg:ty) => {
-        Some(std::mem::transmute::<
-            unsafe extern "C" fn(*mut PyObject, *mut $arg) -> c_int,
-            unsafe extern "C" fn(*mut PyObject, *mut c_void) -> c_int,
-        >($f))
-    };
-}
 
-struct Owned(*mut PyObject);
-
-impl Drop for Owned {
-    fn drop(&mut self) {
-        unsafe { py::Py_XDECREF(self.0) };
-    }
-}
 
 /// `NodeGraph(iterable=None, is_mapping=False)`: tp_new.
 #[cfg_attr(ported = "ng_new", no_mangle)]

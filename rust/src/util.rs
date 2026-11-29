@@ -26,24 +26,6 @@ macro_rules! as_visitproc {
     };
 }
 
-/// A NUL-terminated `const char name[]` exported for the C code (docstrings
-/// referenced from method tables that are still in C).
-macro_rules! c_string_symbol {
-    ($name:ident = $text:expr) => {
-        #[no_mangle]
-        pub static $name: [u8; $text.len() + 1] = {
-            let src = $text.as_bytes();
-            let mut out = [0u8; $text.len() + 1];
-            let mut i = 0;
-            while i < src.len() {
-                out[i] = src[i];
-                i += 1;
-            }
-            out
-        };
-    };
-}
-
 /// Header of a "tuple-like" struct (NYTUPLELIKE_HEAD): a tuple whose items
 /// are given names. Allocated with PyTuple_New, so tuple dealloc releases
 /// the fields.

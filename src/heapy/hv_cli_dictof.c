@@ -261,8 +261,15 @@ static NyObjectClassifierDef hv_cli_dictof_def = {
     (modstatebinaryfunc)hv_cli_dictof_memoized_kind,
 };
 
+/* hv_cli_dictof: ported to Rust (rust/src/cli_dictof.rs). While NY_RUST_hv_cli_dictof is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_cli_dictof_c. */
+#ifdef NY_RUST_hv_cli_dictof
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 PyObject *
-hv_cli_dictof(NyHeapViewObject *self, PyObject *args)
+NY_C_NAME(hv_cli_dictof)(NyHeapViewObject *self, PyObject *args)
 {
     PyObject *r;
     DictofObject *s, tmp;
@@ -287,3 +294,4 @@ hv_cli_dictof(NyHeapViewObject *self, PyObject *args)
     Py_CLEAR(s);
     return r;
 }
+#undef NY_C_NAME

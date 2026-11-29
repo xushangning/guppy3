@@ -11,9 +11,15 @@ mod macros;
 mod sig;
 
 mod stw;
+#[macro_use]
+mod util;
 
 mod hv;
+#[macro_use]
 mod hv_cli;
+mod classifier;
+mod cli_and;
+mod cli_dictof;
 mod nodegraph;
 mod rootstate;
 

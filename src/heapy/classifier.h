@@ -13,7 +13,7 @@ typedef struct {
     int (*cmp_le)(PyObject *self, PyObject *a, PyObject *b);
 } NyObjectClassifierDef;
 
-typedef struct{
+typedef struct NyObjectClassifierObject {
     PyObject_HEAD
     NyObjectClassifierDef *def;
     PyObject *self;

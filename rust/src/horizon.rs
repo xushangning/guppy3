@@ -1,273 +1,149 @@
-//! Horizon (from src/heapy/horizon.c): the set of objects alive when the
-//! horizon was made; `news` gives those created since. Deallocation
-//! tracking (the PyRefTracer callback) and the type object are still in C.
+//! Horizon (src/heapy/horizon.c): the set of objects alive when the horizon
+//! was made; `news` gives those created since. A PyRefTracer callback,
+//! installed while any horizon exists, forgets objects as they die.
 
 use std::ffi::c_int;
-use std::ptr::{null, null_mut};
-use std::sync::atomic::{fence, Ordering};
+use std::sync::Mutex;
 
+use pyo3::exceptions::PyRuntimeError;
 use pyo3::ffi as py;
-use pyo3::ffi::{PyObject, PyTypeObject};
+use pyo3::ffi::PyObject;
+use pyo3::prelude::*;
 
-use crate::ffi::*;
-#[allow(unused_imports)]
-use crate::sets::NyMutNodeSet_New;
-#[allow(unused_imports)]
-use crate::sets::NyMutNodeSet_NewFlags;
-#[allow(unused_imports)]
-use crate::sets::NyNodeSet_clrobj;
-#[allow(unused_imports)]
-use crate::sets::NyNodeSet_hasobj;
-#[allow(unused_imports)]
-use crate::sets::NyNodeSet_setobj;
-#[allow(unused_imports)]
-use crate::iterate::iterable_iterate;
-#[allow(unused_imports)]
-use crate::iterate::iterable_materialize;
-#[allow(unused_imports)]
-use crate::data::rm;
-#[allow(unused_imports)]
-use crate::data::rm_mutex;
-#[allow(unused_imports)]
-use crate::data::tracer_mutex;
-use crate::guard::ffi_guard;
-use crate::util::Owned;
+use crate::ffi::{
+    NyNodeSetObject, PyRefTracerEvent, PyRefTracerEvent_PyRefTracer_DESTROY, PyRefTracer_GetTracer, PyRefTracer_SetTracer,
+};
+use crate::iterate::{for_each_item, materialize};
+use crate::sets::{NyNodeSet_clrobj, NodeSet};
+use crate::visit::CONTINUE;
 
-/// A Horizon object; all live ones form a list headed by `rm.horizons`.
-#[repr(C)]
-pub struct NyHorizonObject {
-    ob_base: PyObject,
-    pub next: *mut NyHorizonObject,
-    pub hs: *mut NyNodeSetObject,
-    pub installed: bool,
-}
+/// The node sets of the live horizons, which the tracer updates. The sets
+/// are owned by their Horizon, which removes its entry before releasing it.
+struct Registry(Vec<*mut NyNodeSetObject>);
 
-/// The registry of horizons (horizon.c's `rm`).
-#[repr(C)]
-pub struct NyHorizonRegistry {
-    pub horizons: *mut NyHorizonObject,
+// SAFETY: the pointers are only used with the GIL held.
+unsafe impl Send for Registry {}
+
+static REGISTRY: Mutex<Registry> = Mutex::new(Registry(Vec::new()));
+
+fn registry() -> std::sync::MutexGuard<'static, Registry> {
+    // A panic while locked leaves the list consistent (pushes and removes
+    // are single operations), so a poisoned lock is still usable.
+    REGISTRY.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 type Tracer = unsafe extern "C" fn(*mut PyObject, PyRefTracerEvent, *mut std::ffi::c_void) -> c_int;
 
-/// Holds a PyMutex (PyMutex_Lock / PyMutex_Unlock) until dropped.
-struct MutexGuard(*mut PyMutex);
-
-impl MutexGuard {
-    unsafe fn lock(m: *mut PyMutex) -> Self {
-        _PyMutex_Lock(m);
-        MutexGuard(m)
-    }
+fn tracer_is_ours() -> bool {
+    let ours: Tracer = horizon_tracer;
+    // SAFETY: reads the interpreter's tracer setting.
+    unsafe { PyRefTracer_GetTracer(std::ptr::null_mut()) }.map(|f| f as usize) == Some(ours as usize)
 }
 
-impl Drop for MutexGuard {
-    fn drop(&mut self) {
-        unsafe { _PyMutex_Unlock(self.0) };
-    }
-}
-
-/// RM_LOCK(): protects the horizon registry and the horizons' node sets.
-unsafe fn rm_lock() -> MutexGuard {
-    MutexGuard::lock(&raw mut rm_mutex)
-}
-
-/// `Horizon(X)`: tp_new.
-pub unsafe extern "C" fn horizon_new(type_: *mut PyTypeObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let ms: *mut HeapycState = crate::util::type_state(type_);
-        let mut x: *mut PyObject = null_mut();
-        let kwlist = [c"X".as_ptr(), null()];
-        if py::PyArg_ParseTupleAndKeywords(
-            args,
-            kwds,
-            c"O:Horizon.__new__".as_ptr(),
-            kwlist.as_ptr(),
-            &mut x as *mut *mut PyObject,
-        ) == 0
-        {
-            return null_mut();
-        }
-        // Keep the objects alive until the horizon is installed.
-        let mat = iterable_materialize(ms, x);
-        if mat.is_null() {
-            return null_mut();
-        }
-        let _mat = Owned(mat);
-        let alloc = (*type_).tp_alloc.expect("Horizon type without tp_alloc");
-        let hz = alloc(type_, 1).cast::<NyHorizonObject>();
-        if hz.is_null() {
-            return null_mut();
-        }
-        let fail = |hz: *mut NyHorizonObject| {
-            py::Py_DECREF(hz.cast());
-            null_mut()
-        };
-        (*hz).hs = NyMutNodeSet_NewFlags((*(*ms).nodeset_exports).ms, 0); // not NS_HOLDOBJECTS
-        if (*hz).hs.is_null() {
-            return fail(hz);
-        }
-        if iterable_iterate(ms, mat, as_visitproc!(horizon_update_trav, NyHorizonObject), hz.cast()) == -1
-            || horizon_update_trav(hz.cast(), hz) == -1
-        {
-            return fail(hz);
-        }
-
-        let _tracer = MutexGuard::lock(&raw mut tracer_mutex);
-        let should_install = {
-            let _rm = rm_lock();
-            let first = rm.horizons.is_null();
-            (*hz).next = rm.horizons;
-            rm.horizons = hz;
-            (*hz).installed = true;
-            first
-        };
-        if should_install {
-            // Publish the list before installing the tracer, which may read
-            // it on another thread.
-            fence(Ordering::Release);
-            if horizon_install() == -1 {
-                drop(_tracer);
-                return fail(hz);
-            }
-        }
-        hz.cast()
-    })
-}
-
-#[repr(C)]
-struct NewsTravArg {
-    rg: *mut NyHorizonObject,
-    result: *mut NyNodeSetObject,
-}
-
-unsafe extern "C" fn horizon_news_trav(obj: *mut PyObject, ta: *mut NewsTravArg) -> c_int {
-    let ta = &*ta;
-    let hasobj = {
-        let _rm = rm_lock();
-        NyNodeSet_hasobj((*ta.rg).hs, obj)
-    };
-    match hasobj {
-        -1 => -1,
-        0 => {
-            if NyNodeSet_setobj(ta.result, obj) == -1 {
-                -1
-            } else {
-                0
-            }
-        }
-        _ => 0,
-    }
-}
-
-/// `H.news(X) -> NodeSet`: the objects in X not in the horizon.
-pub unsafe extern "C" fn horizon_news(self_: *mut NyHorizonObject, arg: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let ms: *mut HeapycState = crate::util::type_state(py::Py_TYPE(self_.cast()));
-        let ours: Tracer = horizon_tracer;
-        if PyRefTracer_GetTracer(null_mut()).map(|f| f as usize) != Some(ours as usize) {
-            py::PyErr_SetString(py::PyExc_RuntimeError, c"PyRefTracer was replaced".as_ptr());
-            return null_mut();
-        }
-        let mat = iterable_materialize(ms, arg);
-        if mat.is_null() {
-            return null_mut();
-        }
-        let _mat = Owned(mat);
-        let mut ta = NewsTravArg { rg: self_, result: NyMutNodeSet_New((*(*ms).nodeset_exports).ms) };
-        if ta.result.is_null() {
-            return null_mut();
-        }
-        if iterable_iterate(ms, mat, as_visitproc!(horizon_news_trav, NewsTravArg), (&raw mut ta).cast()) == -1 {
-            py::Py_DECREF(ta.result.cast());
-            return null_mut();
-        }
-        ta.result.cast()
-    })
-}
-
-// ---- deallocation tracking (PyRefTracer) ------------------------------------
-
-/// Forget a deallocated object in every horizon.
-unsafe fn horizon_on_dealloc(v: *mut PyObject) {
-    let saved = py::PyErr_GetRaisedException();
-    {
-        let _rm = rm_lock();
-        // Read the list after Python found this tracer in its global state.
-        fence(Ordering::Acquire);
-        let mut r = rm.horizons;
-        while !r.is_null() {
-            if NyNodeSet_clrobj((*r).hs, v) == -1 {
-                py::Py_FatalError(c"could not clear object in nodeset".as_ptr());
-            }
-            r = (*r).next;
-        }
-    }
-    py::PyErr_SetRaisedException(saved);
-}
-
-/// The PyRefTracer callback installed while any horizon exists.
-pub unsafe extern "C" fn horizon_tracer(v: *mut PyObject, event: PyRefTracerEvent, _data: *mut std::ffi::c_void) -> c_int {
+/// The PyRefTracer callback: forget a deallocated object in every horizon.
+/// It must not run Python code or touch reference counts.
+unsafe extern "C" fn horizon_tracer(v: *mut PyObject, event: PyRefTracerEvent, _data: *mut std::ffi::c_void) -> c_int {
     if event == PyRefTracerEvent_PyRefTracer_DESTROY {
-        horizon_on_dealloc(v);
+        // SAFETY: called by CPython with the GIL held; the sets are live.
+        unsafe {
+            let saved = py::PyErr_GetRaisedException();
+            for &hs in &registry().0 {
+                if NyNodeSet_clrobj(hs, v) == -1 {
+                    py::Py_FatalError(c"could not clear object in nodeset".as_ptr());
+                }
+            }
+            py::PyErr_SetRaisedException(saved);
+        }
     }
     0
 }
 
-/// Install the tracer (with tracer_mutex held). Fails if another tracer is
-/// installed (racy against other tracers: there is no lock to take).
-pub unsafe extern "C" fn horizon_install() -> c_int {
-    if PyRefTracer_GetTracer(null_mut()).is_some() {
-        py::PyErr_SetString(py::PyExc_RuntimeError, c"PyRefTracer busy".as_ptr());
-        return -1;
-    }
-    PyRefTracer_SetTracer(Some(horizon_tracer), null_mut())
+#[pyclass(module = "guppy.heapy.heapyc", name = "Horizon", frozen, immutable_type)]
+#[doc = "Horizon(X:iterable)\n\nCreate a new Horizon object from X. \n\nThe objects in X will be used to initialize a set of objects within\nthe Horizon object. There are no official references to these objects,\nbut as some of these objects become deallocated, they will be removed\nfrom the set of objects within the Horizon object. The objects within\nthe set of objects within the Horizon object can be compared to\nanother set of objects via the news() method. This can be used to see\nwhat objects have been allocated but not deallocated since the Horizon\nobject was created.\n"]
+pub struct Horizon {
+    /// The objects alive at creation, by address (not NS_HOLDOBJECTS: the
+    /// set does not keep them alive).
+    hs: Py<PyAny>,
 }
 
-unsafe fn horizon_uninstall() {
-    let ours: Tracer = horizon_tracer;
-    if PyRefTracer_GetTracer(null_mut()).map(|f| f as usize) != Some(ours as usize) {
-        return;
-    }
-    if PyRefTracer_SetTracer(None, null_mut()) == -1 {
-        py::Py_FatalError(c"PyRefTracer_SetTracer errored".as_ptr());
-    }
-}
-
-/// Unlink a horizon; uninstall the tracer when it was the last one.
-unsafe fn horizon_remove(v: *mut NyHorizonObject) {
-    let _tracer = MutexGuard::lock(&raw mut tracer_mutex);
-    let should_uninstall = {
-        let _rm = rm_lock();
-        let mut p: *mut *mut NyHorizonObject = &raw mut rm.horizons;
-        while *p != v {
-            if (*p).is_null() {
-                py::Py_FatalError(c"no such horizon found".as_ptr());
+#[pymethods]
+impl Horizon {
+    #[new]
+    #[pyo3(signature = (X), text_signature = None)]
+    #[allow(non_snake_case)]
+    fn py_new(X: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let py = X.py();
+        // Keep the objects alive until the horizon is installed.
+        let mat = materialize(X)?;
+        let hs = NodeSet::new_flags(py, 0)?;
+        for_each_item(&mat, |obj| {
+            hs.insert(&obj)?;
+            CONTINUE
+        })?;
+        let hz = Horizon { hs: hs.into_any().unbind() };
+        let mut reg = registry();
+        if reg.0.is_empty() {
+            // SAFETY: setting the interpreter's tracer with the GIL held.
+            unsafe {
+                if PyRefTracer_GetTracer(std::ptr::null_mut()).is_some() {
+                    return Err(PyRuntimeError::new_err("PyRefTracer busy"));
+                }
+                if PyRefTracer_SetTracer(Some(horizon_tracer), std::ptr::null_mut()) == -1 {
+                    return Err(PyErr::fetch(py));
+                }
             }
-            p = &raw mut (**p).next;
         }
-        *p = (*v).next;
-        rm.horizons.is_null()
-    };
-    if should_uninstall {
-        horizon_uninstall();
+        reg.0.push(hz.hs.as_ptr().cast());
+        Ok(hz)
+    }
+
+    #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
+    #[doc = "H.news(X:iterable) -> NodeSet\n\nReturn the set of objects in X that is not in the set of objects of H.\n\nIf H was created from the contents of the heap at a particular time,\nH.news(X) will return the set of objects in X that were allocated\nafter H was created.\n"]
+    fn news<'py>(slf: &Bound<'py, Self>, object: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        let py = object.py();
+        if !tracer_is_ours() {
+            return Err(PyRuntimeError::new_err("PyRefTracer was replaced"));
+        }
+        let mat = materialize(object)?;
+        let result = NodeSet::new(py)?;
+        let hs = slf.get().hs();
+        for_each_item(&mat, |obj| {
+            // The horizon itself counts as old (the C adds it to its set).
+            if !obj.is(slf) && !hs.contains(&obj)? {
+                result.insert(&obj)?;
+            }
+            CONTINUE
+        })?;
+        Ok(result.into_any())
     }
 }
 
-pub unsafe extern "C" fn horizon_dealloc(v: *mut NyHorizonObject) {
-    let tp = py::Py_TYPE(v.cast());
-    if (*v).installed {
-        horizon_remove(v);
+impl Horizon {
+    fn hs(&self) -> NodeSet<'_> {
+        // SAFETY: only called from methods, which hold the GIL.
+        let py = unsafe { Python::assume_attached() };
+        NodeSet::of(self.hs.bind(py)).expect("a node set")
     }
-    py::Py_XDECREF(std::mem::replace(&mut (*v).hs, null_mut()).cast());
-    ((*tp).tp_free.expect("Horizon type without tp_free"))(v.cast());
-    py::Py_DECREF(tp.cast());
 }
 
-/// Add obj to the horizon's set (visit callback for its construction).
-pub unsafe extern "C" fn horizon_update_trav(obj: *mut PyObject, ta: *mut NyHorizonObject) -> c_int {
-    if NyNodeSet_setobj((*ta).hs, obj) == -1 {
-        -1
-    } else {
-        0
+impl Drop for Horizon {
+    /// Unregister; uninstall the tracer when this was the last horizon.
+    fn drop(&mut self) {
+        let mut reg = registry();
+        let p: *mut NyNodeSetObject = self.hs.as_ptr().cast();
+        match reg.0.iter().position(|&h| h == p) {
+            Some(i) => {
+                reg.0.swap_remove(i);
+            }
+            // SAFETY: aborting on a broken invariant, as the C does.
+            None => unsafe { py::Py_FatalError(c"no such horizon found".as_ptr()) },
+        }
+        if reg.0.is_empty() && tracer_is_ours() {
+            // SAFETY: as in py_new.
+            if unsafe { PyRefTracer_SetTracer(None, std::ptr::null_mut()) } == -1 {
+                // SAFETY: as above.
+                unsafe { py::Py_FatalError(c"PyRefTracer_SetTracer errored".as_ptr()) };
+            }
+        }
     }
 }

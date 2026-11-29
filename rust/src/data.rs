@@ -1,6 +1,6 @@
 //! Shared data of heapyc that is not a table of the type objects: the module
 //! definition, the error ExtraType, the builtin-type heap definitions, the
-//! horizon registry and the symbols found at init.
+//! and the root state's version correction.
 #![allow(non_upper_case_globals)]
 
 use std::ffi::{c_int, c_void};
@@ -77,15 +77,6 @@ pub unsafe extern "C" fn NyStdTypes_init() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| unsafe { crate::stdtypes::NyStdTypes_init_once() });
 }
-
-// ---- horizons ---------------------------------------------------------------------
-
-/// The list of live horizons (see horizon.rs).
-pub static mut rm: crate::horizon::NyHorizonRegistry = crate::horizon::NyHorizonRegistry { horizons: null_mut() };
-/// Protects `rm` and the horizons' node sets.
-pub static mut rm_mutex: ffi::PyMutex = unsafe { std::mem::zeroed() };
-/// Serializes installing and removing the PyRefTracer.
-pub static mut tracer_mutex: ffi::PyMutex = unsafe { std::mem::zeroed() };
 
 // ---- root state ---------------------------------------------------------------------
 

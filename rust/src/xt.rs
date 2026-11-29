@@ -27,8 +27,6 @@ use crate::stdtypes::dict_relate_kv;
 #[allow(unused_imports)]
 use crate::iterate::iterable_iterate;
 #[allow(unused_imports)]
-use crate::data::rm;
-#[allow(unused_imports)]
 use crate::data::xt_error;
 #[allow(unused_imports)]
 use crate::hv::xt_he_traverse;

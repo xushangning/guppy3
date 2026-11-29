@@ -874,8 +874,15 @@ NyHeapDef NyStdTypes_HeapDef[] = {
     {0}
 };
 
-static void
-NyStdTypes_init_once(void)
+/* NyStdTypes_init_once: ported to Rust (rust/src/stdtypes.rs). While NY_RUST_NyStdTypes_init_once is defined
+   (PORTED in rust/build.rs) this C version is compiled as NyStdTypes_init_once_c. */
+#ifdef NY_RUST_NyStdTypes_init_once
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+void
+NY_C_NAME(NyStdTypes_init_once)(void)
 {
     /* Patch up the table for some types that were not directly accessible */
     int x = 0;
@@ -898,6 +905,7 @@ NyStdTypes_init_once(void)
     NyStdTypes_HeapDef[x++].type = &PyType_Type;
     NyStdTypes_HeapDef[x++].type = &PyDictProxy_Type;
 }
+#undef NY_C_NAME
 
 void
 NyStdTypes_init(void)

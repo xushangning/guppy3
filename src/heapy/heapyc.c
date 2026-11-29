@@ -262,8 +262,15 @@ static PyMethodDef module_methods[] =
 };
 
 
-static int
-module_gc_traverse(PyObject *m, visitproc visit, void *arg)
+/* module_gc_traverse: ported to Rust (rust/src/module.rs). While NY_RUST_module_gc_traverse is defined
+   (PORTED in rust/build.rs) this C version is compiled as module_gc_traverse_c. */
+#ifdef NY_RUST_module_gc_traverse
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(module_gc_traverse)(PyObject *m, visitproc visit, void *arg)
 {
     struct HeapycState *ms = NyModule_AssertState(m);
 
@@ -300,9 +307,17 @@ module_gc_traverse(PyObject *m, visitproc visit, void *arg)
 
     return 0;
 }
+#undef NY_C_NAME
 
-static int
-module_gc_clear(PyObject *m)
+/* module_gc_clear: ported to Rust (rust/src/module.rs). While NY_RUST_module_gc_clear is defined
+   (PORTED in rust/build.rs) this C version is compiled as module_gc_clear_c. */
+#ifdef NY_RUST_module_gc_clear
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(module_gc_clear)(PyObject *m)
 {
     struct HeapycState *ms = NyModule_AssertState(m);
 
@@ -321,15 +336,31 @@ module_gc_clear(PyObject *m)
 
     return 0;
 }
+#undef NY_C_NAME
 
-static void
-module_free(void *mod)
+/* module_free: ported to Rust (rust/src/module.rs). While NY_RUST_module_free is defined
+   (PORTED in rust/build.rs) this C version is compiled as module_free_c. */
+#ifdef NY_RUST_module_free
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+void
+NY_C_NAME(module_free)(void *mod)
 {
     module_gc_clear(mod);
 }
+#undef NY_C_NAME
 
-static int
-module_exec(PyObject *m)
+/* module_exec: ported to Rust (rust/src/module.rs). While NY_RUST_module_exec is defined
+   (PORTED in rust/build.rs) this C version is compiled as module_exec_c. */
+#ifdef NY_RUST_module_exec
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(module_exec)(PyObject *m)
 {
     struct HeapycState *ms = NyModule_AssertState(m);
 
@@ -409,6 +440,7 @@ module_exec(PyObject *m)
 
     return 0;
 }
+#undef NY_C_NAME
 
 static PyModuleDef_Slot module_slots[] = {
     {Py_mod_exec, module_exec},

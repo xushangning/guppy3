@@ -236,6 +236,12 @@ const PORTED: &[&str] = &[
     "rootstate_traverse",
     "rootstate_getattr_unlocked",
     "rootstate_dir_unlocked",
+    // phase 5: module state and init
+    "module_gc_traverse",
+    "module_gc_clear",
+    "module_free",
+    "module_exec",
+    "NyStdTypes_init_once",
 ];
 
 /// The target Python's include directory and sys.hexversion (PY_VERSION_HEX,

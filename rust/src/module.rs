@@ -1,6 +1,6 @@
 //! Module-level functions of heapyc (from src/heapy/heapyc.c, xmemstats.c).
 
-use pyo3_ffi::PyObject;
+use pyo3_ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
 use crate::guard::ffi_guard;
@@ -42,3 +42,136 @@ pub unsafe extern "C" fn hp_xmemstats(_self: *mut PyObject, _args: *mut PyObject
     })
 }
 check_sig!(hp_xmemstats: ModuleFn);
+
+// ---- module state and initialization ---------------------------------------
+
+use std::ffi::{c_int, c_void};
+use std::ptr::null_mut;
+
+use pyo3_ffi as py;
+
+unsafe fn state(m: *mut PyObject) -> *mut HeapycState {
+    NyModule_AssertState(m).cast()
+}
+
+/// The references held by the module state, in a fixed order.
+unsafe fn state_refs(ms: *mut HeapycState) -> [*mut *mut PyObject; 12] {
+    let s = &mut *ms;
+    [
+        (&raw mut s.HeapView_Type).cast(),
+        (&raw mut s.Horizon_Type).cast(),
+        (&raw mut s.NodeGraph_Type).cast(),
+        (&raw mut s.NodeGraphIter_Type).cast(),
+        (&raw mut s.NodeTuple_Type).cast(),
+        (&raw mut s.ObjectClassifier_Type).cast(),
+        (&raw mut s.Relation_Type).cast(),
+        (&raw mut s.RootState_Type).cast(),
+        &raw mut s.RootState,
+        &raw mut s.HandleSignalException,
+        &raw mut s.gc_mod,
+        &raw mut s.sets_mod,
+    ]
+}
+
+#[cfg_attr(ported = "module_gc_traverse", no_mangle)]
+pub unsafe extern "C" fn module_gc_traverse(
+    m: *mut PyObject,
+    visit: Option<unsafe extern "C" fn(*mut PyObject, *mut c_void) -> c_int>,
+    arg: *mut c_void,
+) -> c_int {
+    let ms = state(m);
+    for p in state_refs(ms) {
+        visit!(visit, arg, *p);
+    }
+    // RootState is not a GC type, but while the singleton exists the
+    // module holds an extra reference to its type (see the C comment on
+    // the use-after-clear hazard this accepts).
+    if !(*ms).RootState.is_null() {
+        visit!(visit, arg, (*ms).RootState_Type);
+    }
+    0
+}
+check_sig!(module_gc_traverse: unsafe extern "C" fn(*mut PyObject, Option<unsafe extern "C" fn(*mut PyObject, *mut c_void) -> c_int>, *mut c_void) -> c_int);
+
+#[cfg_attr(ported = "module_gc_clear", no_mangle)]
+pub unsafe extern "C" fn module_gc_clear(m: *mut PyObject) -> c_int {
+    for p in state_refs(state(m)) {
+        py::Py_XDECREF(std::mem::replace(&mut *p, null_mut()));
+    }
+    0
+}
+check_sig!(module_gc_clear: unsafe extern "C" fn(*mut PyObject) -> c_int);
+
+#[cfg_attr(ported = "module_free", no_mangle)]
+pub unsafe extern "C" fn module_free(m: *mut c_void) {
+    module_gc_clear(m.cast());
+}
+check_sig!(module_free: unsafe extern "C" fn(*mut c_void));
+
+/// Py_mod_exec: import setsc, create the types and singletons, and fill in
+/// heapyc's own heap definitions.
+#[cfg_attr(ported = "module_exec", no_mangle)]
+pub unsafe extern "C" fn module_exec(m: *mut PyObject) -> c_int {
+    ffi_guard(|| unsafe {
+        let ms = state(m);
+        if import_sets(ms) == -1 {
+            return -1;
+        }
+        rootstate_init();
+        let s = &mut *ms;
+        let types: [(*mut PyType_Spec, *mut PyObject, bool, *mut *mut PyTypeObject); 8] = [
+            (&raw mut NyHeapView_Spec, null_mut(), true, &raw mut s.HeapView_Type),
+            (&raw mut NyHorizon_Spec, null_mut(), true, &raw mut s.Horizon_Type),
+            (&raw mut NyNodeGraph_Spec, null_mut(), true, &raw mut s.NodeGraph_Type),
+            (&raw mut NyNodeGraphIter_Spec, null_mut(), false, &raw mut s.NodeGraphIter_Type),
+            (&raw mut NyNodeTuple_Spec, (&raw mut py::PyTuple_Type).cast(), false, &raw mut s.NodeTuple_Type),
+            (&raw mut NyObjectClassifier_Spec, null_mut(), true, &raw mut s.ObjectClassifier_Type),
+            (&raw mut NyRelation_Spec, null_mut(), true, &raw mut s.Relation_Type),
+            (&raw mut NyRootState_Spec, null_mut(), true, &raw mut s.RootState_Type),
+        ];
+        for (spec, bases, add, slot) in types {
+            if NyModule_AddTypeWithSpec(m, spec, bases, add, slot) == -1 {
+                return -1;
+            }
+        }
+        let rs_type = s.RootState_Type;
+        s.RootState = ((*rs_type).tp_alloc.expect("RootState type without tp_alloc"))(rs_type, 0);
+        if py::PyModule_AddObjectRef(m, c"RootState".as_ptr(), s.RootState) == -1 {
+            return -1;
+        }
+        s.HandleSignalException =
+            py::PyErr_NewException(c"guppy.heapy.heapyc.HandleSignalException".as_ptr(), null_mut(), null_mut());
+        if py::PyModule_AddObjectRef(m, c"HandleSignalException".as_ptr(), s.HandleSignalException) == -1 {
+            return -1;
+        }
+        s.gc_mod = py::PyImport_ImportModule(c"gc".as_ptr());
+        if s.gc_mod.is_null() {
+            return -1;
+        }
+        // Keeps the memory behind setsc's capsules alive.
+        s.sets_mod = py::PyImport_ImportModule(c"guppy.sets.setsc".as_ptr());
+        if s.sets_mod.is_null() {
+            return -1;
+        }
+        let hd = |type_, size, traverse, relate| NyHeapDef {
+            flags: 0,
+            type_,
+            size,
+            traverse,
+            relate,
+            resv3: null_mut(),
+            resv4: null_mut(),
+            resv5: null_mut(),
+        };
+        s.HvTypes_HeapDef = [
+            hd(s.NodeGraph_Type, Some(crate::nodegraph::nodegraph_size), Some(crate::nodegraph::nodegraph_traverse), Some(crate::nodegraph::nodegraph_relate)),
+            hd(s.RootState_Type, None, Some(crate::rootstate::rootstate_traverse), Some(crate::rootstate::rootstate_relate)),
+            hd(s.Horizon_Type, None, None, None),
+            hd(null_mut(), None, None, None), // end mark
+        ];
+        NyStdTypes_init();
+        xmemstats_init();
+        0
+    })
+}
+check_sig!(module_exec: unsafe extern "C" fn(*mut PyObject) -> c_int);

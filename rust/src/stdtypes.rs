@@ -456,3 +456,29 @@ pub unsafe extern "C" fn type_relate(r: *mut NyHeapRelate) -> c_int {
     0
 }
 check_sig!(type_relate: Relate);
+
+/// Fill in the types of the NyStdTypes_HeapDef table (C data), in its order.
+#[cfg_attr(ported = "NyStdTypes_init_once", no_mangle)]
+pub unsafe extern "C" fn NyStdTypes_init_once() {
+    let types: [*mut PyTypeObject; 14] = [
+        &raw mut py::PyDict_Type,
+        &raw mut py::PyList_Type,
+        &raw mut py::PyTuple_Type,
+        &raw mut py::PySet_Type,
+        &raw mut py::PyFrozenSet_Type,
+        &raw mut py::PyFunction_Type,
+        &raw mut py::PyModule_Type,
+        &raw mut py::PyFrame_Type,
+        &raw mut py::PyTraceBack_Type,
+        &raw mut PyCell_Type,
+        &raw mut py::PyCFunction_Type,
+        &raw mut py::PyCode_Type,
+        &raw mut py::PyType_Type,
+        &raw mut py::PyDictProxy_Type,
+    ];
+    let table: *mut NyHeapDef = (&raw mut NyStdTypes_HeapDef).cast();
+    for (i, t) in types.into_iter().enumerate() {
+        (*table.add(i)).type_ = t;
+    }
+}
+check_sig!(NyStdTypes_init_once: unsafe extern "C" fn());

@@ -238,5 +238,10 @@ int rootstate_traverse_unlocked(NyHeapTraverse *ta);
 /* rust/src/module.rs: heapyc module functions */
 PyObject *hp_has_deferred_refcount(PyObject *self, PyObject *op);
 /* hp_xmemstats is declared in xmemstats.h */
+int module_gc_traverse(PyObject *m, visitproc visit, void *arg);
+int module_gc_clear(PyObject *m);
+void module_free(void *mod);
+int module_exec(PyObject *m);
+void NyStdTypes_init_once(void);
 
 #endif /* NY_PORT_H */

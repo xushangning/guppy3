@@ -35,13 +35,9 @@ mod nodegraph;
 mod relation;
 mod rootstate;
 
-extern "C" {
-    /// The module init still lives in C (src/heapy/heapyc.c).
-    fn PyInit_heapyc_c() -> *mut pyo3_ffi::PyObject;
-}
-
-/// Defined in Rust because a cdylib exports only Rust symbols.
+/// Module init (multi-phase): the module definition, heapyc_def, is C data
+/// in src/heapy/heapyc.c whose slots point at Rust functions (module.rs).
 #[no_mangle]
 pub unsafe extern "C" fn PyInit_heapyc() -> *mut pyo3_ffi::PyObject {
-    PyInit_heapyc_c()
+    pyo3_ffi::PyModuleDef_Init((&raw mut ffi::heapyc_def).cast())
 }

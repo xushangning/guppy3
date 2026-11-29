@@ -177,6 +177,8 @@ const PORTED: &[&str] = &[
     "horizon_install",
     "horizon_dealloc",
     "horizon_update_trav",
+    // phase 3: owner graph
+    "hv_cli_dictof_update",
 ];
 
 /// The target Python's include directory and sys.hexversion (PY_VERSION_HEX,

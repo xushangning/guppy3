@@ -130,3 +130,113 @@ pub unsafe extern "C" fn hv_cli_dictof(self_: *mut NyHeapViewObject, args: *mut 
     })
 }
 check_sig!(hv_cli_dictof: CliCtor);
+
+// ---- building the owner graph ------------------------------------------------
+
+use crate::stw::StopWorld;
+
+/// hv.static_types as a list, computing it (via a heap walk) if empty.
+unsafe fn static_types_list(hv: *mut NyHeapViewObject) -> *mut PyObject {
+    let len = py::PyObject_Length((*hv).static_types);
+    if len == -1 {
+        return null_mut();
+    }
+    if len == 0 {
+        let h = hv_heap(hv, py::Py_None()); // fills static_types
+        if h.is_null() {
+            return null_mut();
+        }
+        py::Py_DECREF(h);
+    }
+    py::PySequence_List((*hv).static_types)
+}
+
+#[repr(C)]
+struct DictofTravArg {
+    hv: *mut NyHeapViewObject,
+    dictsowned: *mut NyNodeSetObject,
+    rg: *mut NyNodeGraphObject,
+}
+
+/// Record a dict that nothing has claimed as unowned (edge to None).
+unsafe fn note_unowned(ta: &DictofTravArg, obj: *mut PyObject) -> std::ffi::c_int {
+    match NyNodeSet_setobj(ta.dictsowned, obj) {
+        -1 => -1,
+        0 => {
+            if NyNodeGraph_AddEdge(ta.rg, obj, py::Py_None()) == -1 {
+                -1
+            } else {
+                0
+            }
+        }
+        _ => 0,
+    }
+}
+
+unsafe extern "C" fn hv_cli_dictof_update_rec(obj: *mut PyObject, ta: *mut DictofTravArg) -> std::ffi::c_int {
+    if is_dict(obj) {
+        note_unowned(&*ta, obj)
+    } else {
+        0
+    }
+}
+
+/// Fill rg with an edge from every dict to its owner: first the __dict__ of
+/// every object (static types and gc objects), then None for dicts reached
+/// otherwise.
+#[cfg_attr(ported = "hv_cli_dictof_update", no_mangle)]
+pub unsafe extern "C" fn hv_cli_dictof_update(hv: *mut NyHeapViewObject, rg: *mut NyNodeGraphObject) -> std::ffi::c_int {
+    ffi_guard(|| unsafe {
+        let ms = (*hv).ms;
+        let mut ta = DictofTravArg { hv, dictsowned: NyMutNodeSet_New((*(*ms).nodeset_exports).ms), rg };
+        if ta.dictsowned.is_null() {
+            return -1;
+        }
+        let _owned = Owned(ta.dictsowned.cast());
+        let static_types = Owned(static_types_list(hv));
+        if static_types.0.is_null() {
+            return -1;
+        }
+        let objects = Owned(gc_get_objects(ms));
+        if objects.0.is_null() {
+            return -1;
+        }
+        let lists = [static_types.0, objects.0];
+        let _world = StopWorld::new();
+        for &list in &lists {
+            let len = py::PyList_Size(list);
+            if len == -1 {
+                return -1;
+            }
+            for i in 0..len {
+                let obj = py::PyList_GET_ITEM(list, i);
+                let dp = _PyObject_GetDictPtr(obj);
+                if !dp.is_null() && !(*dp).is_null() {
+                    if NyNodeGraph_AddEdge(ta.rg, *dp, obj) == -1 || NyNodeSet_setobj(ta.dictsowned, *dp) == -1 {
+                        return -1;
+                    }
+                }
+            }
+        }
+        for &list in &lists {
+            for i in 0..py::PyList_Size(list) {
+                let obj = py::PyList_GET_ITEM(list, i);
+                if obj == ta.dictsowned.cast() {
+                    continue;
+                }
+                if is_dict(obj) && note_unowned(&ta, obj) == -1 {
+                    return -1;
+                }
+                if py::PyObject_IS_GC(obj) != 0 {
+                    let trav = (*py::Py_TYPE(obj)).tp_traverse.expect("GC type without tp_traverse");
+                    let visit = crate::util::visitproc_of(as_visitproc!(hv_cli_dictof_update_rec, DictofTravArg));
+                    if trav(obj, visit, (&raw mut ta).cast()) == -1 {
+                        return -1;
+                    }
+                }
+            }
+        }
+        0
+    })
+}
+check_sig!(hv_cli_dictof_update: unsafe extern "C" fn(*mut NyHeapViewObject, *mut NyNodeGraphObject) -> std::ffi::c_int);

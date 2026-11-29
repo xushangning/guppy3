@@ -95,8 +95,15 @@ hv_cli_dictof_update_rec(PyObject *obj, DictofTravArg *ta) {
     return 0;
 }
 
+/* hv_cli_dictof_update: ported to Rust (rust/src/cli_dictof.rs). While NY_RUST_hv_cli_dictof_update is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_cli_dictof_update_c. */
+#ifdef NY_RUST_hv_cli_dictof_update
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 int
-hv_cli_dictof_update(NyHeapViewObject *hv, NyNodeGraphObject *rg)
+NY_C_NAME(hv_cli_dictof_update)(NyHeapViewObject *hv, NyNodeGraphObject *rg)
 {
     NY_ASSERT_WORLD_RUNNING(); /* PyObject_CallFunctionObjArgs */
     DictofTravArg ta;
@@ -165,6 +172,7 @@ err:
     Py_CLEAR(lists[1]);
     return result;
 }
+#undef NY_C_NAME
 
 static int
 hv_cli_dictof_rebuild(struct HeapycState *ms, DictofObject *self)

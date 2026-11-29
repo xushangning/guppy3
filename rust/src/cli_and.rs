@@ -197,3 +197,12 @@ pub unsafe extern "C" fn nodetuple_richcompare(v: *mut PyObject, w: *mut PyObjec
     })
 }
 check_sig!(nodetuple_richcompare: unsafe extern "C" fn(*mut PyObject, *mut PyObject, c_int) -> *mut PyObject);
+
+/// tp_traverse of NodeTuple: its type, then the tuple items.
+#[cfg_attr(ported = "nodetuple_traverse", no_mangle)]
+pub unsafe extern "C" fn nodetuple_traverse(o: *mut PyObject, visit: Option<unsafe extern "C" fn(*mut PyObject, *mut std::ffi::c_void) -> c_int>, arg: *mut std::ffi::c_void) -> c_int {
+    visit!(visit, arg, py::Py_TYPE(o));
+    let trav = py::PyTuple_Type.tp_traverse.expect("tuple without tp_traverse");
+    trav(o, crate::util::visitproc_of(visit), arg)
+}
+check_sig!(nodetuple_traverse: unsafe extern "C" fn(*mut PyObject, Option<unsafe extern "C" fn(*mut PyObject, *mut std::ffi::c_void) -> c_int>, *mut std::ffi::c_void) -> c_int);

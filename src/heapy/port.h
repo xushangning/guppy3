@@ -131,6 +131,9 @@ PyObject *hv_update_dictowners(NyHeapViewObject *self, PyObject *args);
 PyObject *rel_new(PyTypeObject *type, PyObject *args, PyObject *kwds);
 Py_hash_t rel_hash(NyRelationObject *op);
 PyObject *rel_richcompare(PyObject *v, PyObject *w, int op);
+void rel_dealloc(NyRelationObject *op);
+int rel_traverse(NyRelationObject *op, visitproc visit, void *arg);
+int rel_clear(NyRelationObject *op);
 
 /* rust/src/horizon.rs */
 PyObject *horizon_new(PyTypeObject *type, PyObject *args, PyObject *kwds);
@@ -171,12 +174,16 @@ PyObject *ng_domain_restricted(NyNodeGraphObject *ng, PyObject *X);
    are declared in hv.h */
 Py_hash_t nodetuple_hash(PyTupleObject *v);
 PyObject *nodetuple_richcompare(PyObject *v, PyObject *w, int op);
+int nodetuple_traverse(PyObject *o, visitproc visit, void *arg);
 
 /* rust/src/classifier.rs */
 PyObject *cli_select(NyObjectClassifierObject *self, PyObject *args);
 PyObject *cli_epartition(NyObjectClassifierObject *self, PyObject *iterable);
 PyObject *cli_classify(NyObjectClassifierObject *self, PyObject *object);
 PyObject *cli_partition(NyObjectClassifierObject *self, PyObject *args);
+void cli_dealloc(NyObjectClassifierObject *op);
+int cli_traverse(NyObjectClassifierObject *op, visitproc visit, void *arg);
+int cli_clear(NyObjectClassifierObject *op);
 
 /* rust/src/rootstate.rs */
 PyObject *rootstate_getattr(PyObject *obj, PyObject *name);

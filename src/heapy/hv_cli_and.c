@@ -204,12 +204,20 @@ NY_C_NAME(nodetuple_hash)(PyTupleObject *v)
 }
 #undef NY_C_NAME
 
-static int
-nodetuple_traverse(PyObject *o, visitproc visit, void *arg)
+/* nodetuple_traverse: ported to Rust (rust/src/cli_and.rs). While NY_RUST_nodetuple_traverse is defined
+   (PORTED in rust/build.rs) this C version is compiled as nodetuple_traverse_c. */
+#ifdef NY_RUST_nodetuple_traverse
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+int
+NY_C_NAME(nodetuple_traverse)(PyObject *o, visitproc visit, void *arg)
 {
     Py_VISIT(Py_TYPE(o));
     return PyTuple_Type.tp_traverse(o, visit, arg);
 }
+#undef NY_C_NAME
 
 
 /* nodetuple_richcompare: ported to Rust (rust/src/cli_and.rs). While NY_RUST_nodetuple_richcompare is defined

@@ -159,6 +159,19 @@ const PORTED: &[&str] = &[
     "ng_length",
     "ng_subscript",
     "ng_ass_sub",
+    // phase 3-4: classifier.c, Relation and NodeTuple slots
+    "NyObjectClassifier_Compare",
+    "cli_dealloc",
+    "cli_traverse",
+    "cli_clear",
+    "cli_cmp_as_int",
+    "NyObjectClassifier_New",
+    "rel_dealloc",
+    "NyRelation_SubTypeNew",
+    "NyRelation_New",
+    "rel_traverse",
+    "rel_clear",
+    "nodetuple_traverse",
 ];
 
 /// The target Python's include directory and sys.hexversion (PY_VERSION_HEX,

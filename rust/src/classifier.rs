@@ -209,3 +209,94 @@ pub unsafe extern "C" fn cli_partition(self_: *mut NyObjectClassifierObject, arg
     })
 }
 check_sig!(cli_partition: Method);
+
+// ---- ObjectClassifier core and type slots ----------------------------------
+
+type Visit = Option<unsafe extern "C" fn(*mut PyObject, *mut std::ffi::c_void) -> c_int>;
+
+/// Compare kinds a and b with one of the CLI_* operators, using the
+/// classifier's `cmp_le` for the ordering ones.
+#[cfg_attr(ported = "NyObjectClassifier_Compare", no_mangle)]
+pub unsafe extern "C" fn NyObjectClassifier_Compare(cli: *mut NyObjectClassifierObject, a: *mut PyObject, b: *mut PyObject, cmp: c_int) -> c_int {
+    let le = |x, y| match (*(*cli).def).cmp_le {
+        Some(f) => f((*cli).self_, x, y),
+        None => {
+            py::PyErr_SetString(py::PyExc_ValueError, c"This classifier supports only equality selection.".as_ptr());
+            -1
+        }
+    };
+    match cmp as u32 {
+        CLI_LT if a == b => 0,
+        CLI_LT | CLI_LE => le(a, b),
+        CLI_EQ => (a == b) as c_int,
+        CLI_NE => (a != b) as c_int,
+        CLI_GT if a == b => 0,
+        CLI_GT | CLI_GE => le(b, a),
+        _ => {
+            py::PyErr_SetString(py::PyExc_ValueError, c"Invalid cmp argument to NyNyObjectClassifier_Compare".as_ptr());
+            -1
+        }
+    }
+}
+check_sig!(NyObjectClassifier_Compare: unsafe extern "C" fn(*mut NyObjectClassifierObject, *mut PyObject, *mut PyObject, c_int) -> c_int);
+
+/// The CLI_* code of a comparison string (< <= == != > >=).
+#[cfg_attr(ported = "cli_cmp_as_int", no_mangle)]
+pub unsafe extern "C" fn cli_cmp_as_int(cmp: *mut PyObject) -> c_int {
+    if py::PyUnicode_Check(cmp) == 0 {
+        py::PyErr_SetString(py::PyExc_TypeError, c"Compare argument must be a string.".as_ptr());
+        return -1;
+    }
+    let s = py::PyUnicode_AsUTF8(cmp);
+    if s.is_null() {
+        return -1;
+    }
+    let s = std::ffi::CStr::from_ptr(s).to_bytes();
+    match [&b"<"[..], b"<=", b"==", b"!=", b">", b">="].iter().position(|c| *c == s) {
+        Some(i) => i as c_int,
+        None => {
+            py::PyErr_SetString(py::PyExc_ValueError, c"Compare argument must be one of < <= == != > >=".as_ptr());
+            -1
+        }
+    }
+}
+check_sig!(cli_cmp_as_int: unsafe extern "C" fn(*mut PyObject) -> c_int);
+
+/// A classifier object with the given implementation and data object.
+#[cfg_attr(ported = "NyObjectClassifier_New", no_mangle)]
+pub unsafe extern "C" fn NyObjectClassifier_New(ms: *mut HeapycState, self_: *mut PyObject, def: *mut NyObjectClassifierDef) -> *mut PyObject {
+    let op = py::_PyObject_GC_New((*ms).ObjectClassifier_Type).cast::<NyObjectClassifierObject>();
+    if op.is_null() {
+        return null_mut();
+    }
+    (*op).self_ = py::Py_NewRef(self_);
+    (*op).def = def;
+    py::PyObject_GC_Track(op.cast());
+    op.cast()
+}
+check_sig!(NyObjectClassifier_New: unsafe extern "C" fn(*mut HeapycState, *mut PyObject, *mut NyObjectClassifierDef) -> *mut PyObject);
+
+#[cfg_attr(ported = "cli_dealloc", no_mangle)]
+pub unsafe extern "C" fn cli_dealloc(op: *mut NyObjectClassifierObject) {
+    let tp = py::Py_TYPE(op.cast());
+    py::PyObject_GC_UnTrack(op.cast());
+    cli_clear(op);
+    py::PyObject_GC_Del(op.cast());
+    py::Py_DECREF(tp.cast());
+}
+check_sig!(cli_dealloc: unsafe extern "C" fn(*mut NyObjectClassifierObject));
+
+#[cfg_attr(ported = "cli_traverse", no_mangle)]
+pub unsafe extern "C" fn cli_traverse(op: *mut NyObjectClassifierObject, visit: Visit, arg: *mut std::ffi::c_void) -> c_int {
+    visit!(visit, arg, py::Py_TYPE(op.cast()));
+    visit!(visit, arg, (*op).self_);
+    0
+}
+check_sig!(cli_traverse: unsafe extern "C" fn(*mut NyObjectClassifierObject, Visit, *mut std::ffi::c_void) -> c_int);
+
+#[cfg_attr(ported = "cli_clear", no_mangle)]
+pub unsafe extern "C" fn cli_clear(op: *mut NyObjectClassifierObject) -> c_int {
+    py::Py_XDECREF(std::mem::replace(&mut (*op).self_, null_mut()));
+    0
+}
+check_sig!(cli_clear: unsafe extern "C" fn(*mut NyObjectClassifierObject) -> c_int);

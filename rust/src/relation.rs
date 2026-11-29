@@ -136,3 +136,50 @@ pub unsafe extern "C" fn hv_cli_inrel(hv: *mut NyHeapViewObject, args: *mut PyOb
     })
 }
 check_sig!(hv_cli_inrel: crate::hv_cli::CliCtor);
+
+// ---- Relation construction and type slots ----------------------------------
+
+type Visit = Option<unsafe extern "C" fn(*mut PyObject, *mut std::ffi::c_void) -> c_int>;
+
+#[cfg_attr(ported = "NyRelation_SubTypeNew", no_mangle)]
+pub unsafe extern "C" fn NyRelation_SubTypeNew(type_: *mut PyTypeObject, kind: c_int, relator: *mut PyObject) -> *mut PyObject {
+    let rel = ((*type_).tp_alloc.expect("Relation type without tp_alloc"))(type_, 1).cast::<NyRelationObject>();
+    if rel.is_null() {
+        return null_mut();
+    }
+    (*rel).kind = kind;
+    (*rel).relator = py::Py_NewRef(if relator.is_null() { py::Py_None() } else { relator });
+    rel.cast()
+}
+check_sig!(NyRelation_SubTypeNew: unsafe extern "C" fn(*mut PyTypeObject, c_int, *mut PyObject) -> *mut PyObject);
+
+#[cfg_attr(ported = "NyRelation_New", no_mangle)]
+pub unsafe extern "C" fn NyRelation_New(ms: *mut HeapycState, kind: c_int, relator: *mut PyObject) -> *mut NyRelationObject {
+    NyRelation_SubTypeNew((*ms).Relation_Type, kind, relator).cast()
+}
+check_sig!(NyRelation_New: unsafe extern "C" fn(*mut HeapycState, c_int, *mut PyObject) -> *mut NyRelationObject);
+
+#[cfg_attr(ported = "rel_dealloc", no_mangle)]
+pub unsafe extern "C" fn rel_dealloc(op: *mut NyRelationObject) {
+    let tp = py::Py_TYPE(op.cast());
+    py::PyObject_GC_UnTrack(op.cast());
+    rel_clear(op);
+    ((*tp).tp_free.expect("Relation type without tp_free"))(op.cast());
+    py::Py_DECREF(tp.cast());
+}
+check_sig!(rel_dealloc: unsafe extern "C" fn(*mut NyRelationObject));
+
+#[cfg_attr(ported = "rel_traverse", no_mangle)]
+pub unsafe extern "C" fn rel_traverse(op: *mut NyRelationObject, visit: Visit, arg: *mut std::ffi::c_void) -> c_int {
+    visit!(visit, arg, py::Py_TYPE(op.cast()));
+    visit!(visit, arg, (*op).relator);
+    0
+}
+check_sig!(rel_traverse: unsafe extern "C" fn(*mut NyRelationObject, Visit, *mut std::ffi::c_void) -> c_int);
+
+#[cfg_attr(ported = "rel_clear", no_mangle)]
+pub unsafe extern "C" fn rel_clear(op: *mut NyRelationObject) -> c_int {
+    py::Py_XDECREF(std::mem::replace(&mut (*op).relator, null_mut()));
+    0
+}
+check_sig!(rel_clear: unsafe extern "C" fn(*mut NyRelationObject) -> c_int);

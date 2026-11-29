@@ -6,7 +6,7 @@
 //! the lists are destroyed.
 
 use std::ffi::c_int;
-use std::mem::zeroed;
+use std::mem::{size_of, zeroed};
 
 use pyo3_ffi::PyObject;
 
@@ -84,3 +84,92 @@ impl Drop for StackNodeSet {
         unsafe { NySTWMutNodeSet_Destroy(&mut self.0) };
     }
 }
+
+// ---------------------------------------------------------------------------
+// NySTWWorkList operations (from src/heapy/worklist.c). The list holds
+// borrowed references; on the GIL build its keepalive node set keeps the
+// objects alive while the traversal may be interrupted by a signal.
+// ---------------------------------------------------------------------------
+
+use crate::guard::ffi_guard;
+use pyo3_ffi as py;
+
+/// roundupsize (roundupsize.h): mild over-allocation for amortized growth.
+fn roundupsize(n: isize) -> isize {
+    let mut nbits = 0;
+    let mut n2 = (n as usize) >> 5;
+    loop {
+        n2 >>= 3;
+        nbits += 3;
+        if n2 == 0 {
+            break;
+        }
+    }
+    ((n >> nbits) + 1) << nbits
+}
+
+unsafe fn index_error(msg: &std::ffi::CStr) {
+    py::PyErr_SetString(py::PyExc_IndexError, msg.as_ptr());
+}
+
+#[cfg_attr(ported = "NySTWWorkList_Push", no_mangle)]
+pub unsafe extern "C" fn NySTWWorkList_Push(w: *mut NySTWWorkList, ob: *mut PyObject) -> c_int {
+    ffi_guard(|| unsafe {
+        let w = &mut *w;
+        if NyNodeSet_setobj(&mut w.keepalive, ob) == -1 {
+            return -1;
+        }
+        if w.allo_size == w.used_size {
+            let allo = roundupsize(w.allo_size + 1);
+            let arr = py::PyMem_Realloc(w.arr.cast(), allo as usize * size_of::<*mut PyObject>());
+            if arr.is_null() {
+                py::PyErr_NoMemory();
+                return -1;
+            }
+            w.arr = arr.cast();
+            w.allo_size = allo;
+        }
+        *w.arr.offset(w.used_size) = ob;
+        w.used_size += 1;
+        0
+    })
+}
+check_sig!(NySTWWorkList_Push: unsafe extern "C" fn(*mut NySTWWorkList, *mut PyObject) -> c_int);
+
+#[cfg_attr(ported = "NySTWWorkList_Pop", no_mangle)]
+pub unsafe extern "C" fn NySTWWorkList_Pop(w: *mut NySTWWorkList) -> *mut PyObject {
+    let w = &mut *w;
+    if w.used_size == 0 {
+        index_error(c"pop from empty list");
+        return std::ptr::null_mut();
+    }
+    w.used_size -= 1;
+    *w.arr.offset(w.used_size)
+}
+check_sig!(NySTWWorkList_Pop: unsafe extern "C" fn(*mut NySTWWorkList) -> *mut PyObject);
+
+#[cfg_attr(ported = "NySTWWorkList_Peek", no_mangle)]
+pub unsafe extern "C" fn NySTWWorkList_Peek(w: *mut NySTWWorkList) -> *mut PyObject {
+    let w = &*w;
+    if w.used_size == 0 {
+        index_error(c"peek in empty list");
+        return std::ptr::null_mut();
+    }
+    *w.arr.offset(w.used_size - 1)
+}
+check_sig!(NySTWWorkList_Peek: unsafe extern "C" fn(*mut NySTWWorkList) -> *mut PyObject);
+
+#[cfg_attr(ported = "NySTWWorkList_ReplaceLast", no_mangle)]
+pub unsafe extern "C" fn NySTWWorkList_ReplaceLast(w: *mut NySTWWorkList, ob: *mut PyObject) -> c_int {
+    let w = &mut *w;
+    if w.used_size == 0 {
+        index_error(c"replace last in empty list");
+        return -1;
+    }
+    if NyNodeSet_setobj(&mut w.keepalive, ob) == -1 {
+        return -1;
+    }
+    *w.arr.offset(w.used_size - 1) = ob;
+    0
+}
+check_sig!(NySTWWorkList_ReplaceLast: unsafe extern "C" fn(*mut NySTWWorkList, *mut PyObject) -> c_int);

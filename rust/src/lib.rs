@@ -10,6 +10,7 @@ mod macros;
 #[macro_use]
 mod sig;
 
+mod sets;
 mod stw;
 #[macro_use]
 mod util;

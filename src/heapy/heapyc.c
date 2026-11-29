@@ -17,6 +17,7 @@
 #include "stoptheworld.h"
 #include "utils.h"
 #include "xmemstats.h"
+#include "port.h"
 
 PyDoc_STRVAR(heapyc_doc,
 "This module contains low level functionality for the heapy system.\n"
@@ -199,8 +200,15 @@ PyDoc_STRVAR(hp_has_deferred_refcount_doc,
 "Returns whether the given object uses deferred refcount (freethreading-only).\n"
 );
 
-static PyObject *
-hp_has_deferred_refcount(PyObject *self, PyObject *op)
+/* hp_has_deferred_refcount: ported to Rust (rust/src/module.rs). While NY_RUST_hp_has_deferred_refcount is defined
+   (PORTED in rust/build.rs) this C version is compiled as hp_has_deferred_refcount_c. */
+#ifdef NY_RUST_hp_has_deferred_refcount
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(hp_has_deferred_refcount)(PyObject *self, PyObject *op)
 {
 #ifdef Py_GIL_DISABLED
     return PyBool_FromLong(_PyObject_HasDeferredRefcount(op));
@@ -208,6 +216,7 @@ hp_has_deferred_refcount(PyObject *self, PyObject *op)
     return Py_NewRef(Py_False);
 #endif
 }
+#undef NY_C_NAME
 
 static PyMethodDef module_methods[] =
 {

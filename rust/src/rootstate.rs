@@ -1,6 +1,6 @@
 //! RootState (from src/heapy/rootstate.c).
 
-use pyo3_ffi::PyObject;
+use pyo3_ffi::{PyObject, PyTypeObject};
 
 use crate::ffi::*;
 use crate::guard::ffi_guard;
@@ -31,3 +31,23 @@ pub unsafe extern "C" fn rootstate_getattr(obj: *mut PyObject, name: *mut PyObje
     })
 }
 check_sig!(rootstate_getattr: unsafe extern "C" fn(*mut PyObject, *mut PyObject) -> *mut PyObject);
+
+/// tp_new of RootState: always the module's single instance.
+#[cfg_attr(ported = "rootstate_new", no_mangle)]
+pub unsafe extern "C" fn rootstate_new(subtype: *mut PyTypeObject, _args: *mut PyObject, _kwds: *mut PyObject) -> *mut PyObject {
+    ffi_guard(|| unsafe {
+        let ms: *mut HeapycState = NyType_AssertModuleState(subtype, &raw mut heapyc_def).cast();
+        pyo3_ffi::Py_NewRef((*ms).RootState)
+    })
+}
+check_sig!(rootstate_new: unsafe extern "C" fn(*mut PyTypeObject, *mut PyObject, *mut PyObject) -> *mut PyObject);
+
+/// `RootState.__dir__()`
+#[cfg_attr(ported = "rootstate_dir", no_mangle)]
+pub unsafe extern "C" fn rootstate_dir(self_: *mut PyObject, args: *mut PyObject) -> *mut PyObject {
+    ffi_guard(|| unsafe {
+        let _lock = HeadLock::acquire();
+        rootstate_dir_unlocked(self_, args)
+    })
+}
+check_sig!(rootstate_dir: unsafe extern "C" fn(*mut PyObject, *mut PyObject) -> *mut PyObject);

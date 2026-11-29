@@ -1012,3 +1012,24 @@ pub unsafe extern "C" fn hv_delete_extra_type(hv: *mut NyHeapViewObject, wr: *mu
     })
 }
 check_sig!(hv_delete_extra_type: Method);
+
+/// `HV.update_dictowners(owners:NodeGraph)`: add an edge from each dict in
+/// the heap to its owner (or None).
+#[cfg_attr(ported = "hv_update_dictowners", no_mangle)]
+pub unsafe extern "C" fn hv_update_dictowners(self_: *mut NyHeapViewObject, args: *mut PyObject) -> *mut PyObject {
+    ffi_guard(|| unsafe {
+        let mut rg: *mut NyNodeGraphObject = null_mut();
+        if py::PyArg_ParseTuple(
+            args,
+            c"O!:update_dictowners".as_ptr(),
+            (*(*self_).ms).NodeGraph_Type,
+            &mut rg as *mut _,
+        ) == 0
+            || hv_cli_dictof_update(self_, rg) == -1
+        {
+            return null_mut();
+        }
+        py::Py_NewRef(py::Py_None())
+    })
+}
+check_sig!(hv_update_dictowners: Method);

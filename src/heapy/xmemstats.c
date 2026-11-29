@@ -10,6 +10,7 @@
 #include "../include/pythoncapi_compat.h"
 
 #include "xmemstats.h"
+#include "port.h"
 
 const char hp_xmemstats_doc[] = PyDoc_STR(
 "xmemstats()\n"
@@ -24,10 +25,12 @@ const char hp_xmemstats_doc[] = PyDoc_STR(
 #include <windows.h>
 #endif
 
+/* Set by xmemstats_init(); dlptr_malloc_stats, dlptr__PyObject_DebugMallocStats
+   and dlptr__Py_RefTotal are also read by rust/src/module.rs (see port.h). */
 static size_t (*dlptr_malloc_usable_size)(void *ptr);
-static void (*dlptr_malloc_stats)(void);
-static int (*dlptr__PyObject_DebugMallocStats)(FILE *out);
-static Py_ssize_t *dlptr__Py_RefTotal;
+void (*dlptr_malloc_stats)(void);
+int (*dlptr__PyObject_DebugMallocStats)(FILE *out);
+Py_ssize_t *dlptr__Py_RefTotal;
 
 #ifdef HEAPY_BREAK_THREAD_SAFETY
 static void **dlptr___malloc_hook, **dlptr___realloc_hook, **dlptr___free_hook;
@@ -218,8 +221,15 @@ xmemstats_init(void)
     NyOnce_CallOnce(&once, xmemstats_init_once);
 }
 
+/* hp_xmemstats: ported to Rust (rust/src/module.rs). While NY_RUST_hp_xmemstats is defined
+   (PORTED in rust/build.rs) this C version is compiled as hp_xmemstats_c. */
+#ifdef NY_RUST_hp_xmemstats
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
 PyObject *
-hp_xmemstats(PyObject *self, PyObject *args)
+NY_C_NAME(hp_xmemstats)(PyObject *self, PyObject *args)
 {
     if (dlptr__PyObject_DebugMallocStats) {
         fprintf(stderr, "======================================================================\n");
@@ -255,3 +265,4 @@ hp_xmemstats(PyObject *self, PyObject *args)
 
     Py_RETURN_NONE;
 }
+#undef NY_C_NAME

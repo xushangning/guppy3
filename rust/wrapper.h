@@ -20,6 +20,7 @@
 #include "../src/heapy/utils.h"
 #include "../src/heapy/stoptheworld.h"
 #include "../src/heapy/worklist.h"
+#include "../src/heapy/xmemstats.h"
 #include "../src/heapy/port.h"
 
 #define Py_BUILD_CORE 1

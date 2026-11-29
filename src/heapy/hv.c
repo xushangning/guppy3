@@ -1896,8 +1896,15 @@ Update owners with ownership edges.\n\
 The dict owners graph will be updated with an edge from each dict\n\
 object in the heap, to either its owner or to None.");
 
-static PyObject *
-hv_update_dictowners(NyHeapViewObject *self, PyObject *args)
+/* hv_update_dictowners: ported to Rust (rust/src/hv.rs). While NY_RUST_hv_update_dictowners is defined
+   (PORTED in rust/build.rs) this C version is compiled as hv_update_dictowners_c. */
+#ifdef NY_RUST_hv_update_dictowners
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(hv_update_dictowners)(NyHeapViewObject *self, PyObject *args)
 {
     NyNodeGraphObject *rg;
     if (!PyArg_ParseTuple(args, "O!:update_dictowners",
@@ -1907,6 +1914,7 @@ hv_update_dictowners(NyHeapViewObject *self, PyObject *args)
         return NULL;
     Py_RETURN_NONE;
 }
+#undef NY_C_NAME
 
 /* Code specific for update ... */
 

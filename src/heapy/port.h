@@ -96,6 +96,13 @@ int horizon_tracer(PyObject *v, PyRefTracerEvent event, void *data);
 
 /* rootstate.c */
 PyObject *rootstate_getattr_unlocked(PyObject *obj, PyObject *name);
+PyObject *rootstate_dir_unlocked(PyObject *self, PyObject *args);
+
+/* xmemstats.c: symbols looked up at init, NULL if unavailable */
+#include <stdio.h>
+extern void (*dlptr_malloc_stats)(void);
+extern int (*dlptr__PyObject_DebugMallocStats)(FILE *out);
+extern Py_ssize_t *dlptr__Py_RefTotal;
 
 /* ---- Functions implemented in Rust, used by the remaining C ---------- */
 
@@ -118,6 +125,7 @@ PyObject *hv_reachable_x(NyHeapViewObject *self, PyObject *args, PyObject *kwds)
 PyObject *hv_shpathstep(NyHeapViewObject *self, PyObject *args, PyObject *kwds);
 PyObject *hv_update_referrers_completely(NyHeapViewObject *self, PyObject *args);
 PyObject *hv_delete_extra_type(NyHeapViewObject *hv, PyObject *wr);
+PyObject *hv_update_dictowners(NyHeapViewObject *self, PyObject *args);
 
 /* rust/src/relation.rs */
 PyObject *rel_new(PyTypeObject *type, PyObject *args, PyObject *kwds);
@@ -160,5 +168,11 @@ PyObject *cli_partition(NyObjectClassifierObject *self, PyObject *args);
 
 /* rust/src/rootstate.rs */
 PyObject *rootstate_getattr(PyObject *obj, PyObject *name);
+PyObject *rootstate_new(PyTypeObject *subtype, PyObject *args, PyObject *kwds);
+PyObject *rootstate_dir(PyObject *self, PyObject *args);
+
+/* rust/src/module.rs: heapyc module functions */
+PyObject *hp_has_deferred_refcount(PyObject *self, PyObject *op);
+/* hp_xmemstats is declared in xmemstats.h */
 
 #endif /* NY_PORT_H */

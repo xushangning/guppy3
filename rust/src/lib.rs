@@ -25,6 +25,7 @@ mod cli_prod;
 mod cli_rcs;
 mod cli_user;
 mod horizon;
+mod module;
 mod nodegraph;
 mod relation;
 mod rootstate;

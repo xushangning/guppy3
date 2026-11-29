@@ -725,14 +725,22 @@ NY_C_NAME(rootstate_getattr)(PyObject *obj, PyObject *name)
 }
 #undef NY_C_NAME
 
-static PyObject *
-rootstate_new(PyTypeObject *subtype, PyObject *args, PyObject *kwds)
+/* rootstate_new: ported to Rust (rust/src/rootstate.rs). While NY_RUST_rootstate_new is defined
+   (PORTED in rust/build.rs) this C version is compiled as rootstate_new_c. */
+#ifdef NY_RUST_rootstate_new
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(rootstate_new)(PyTypeObject *subtype, PyObject *args, PyObject *kwds)
 {
     struct HeapycState *ms = NyType_AssertModuleState(subtype, &heapyc_def);
     return Py_NewRef(ms->RootState);
 }
+#undef NY_C_NAME
 
-static PyObject *
+PyObject *
 rootstate_dir_unlocked(PyObject *self, PyObject *args)
 {
     PyObject *list = PyList_New(0);
@@ -852,8 +860,15 @@ Err:
     return NULL;
 }
 
-static PyObject *
-rootstate_dir(PyObject *self, PyObject *args)
+/* rootstate_dir: ported to Rust (rust/src/rootstate.rs). While NY_RUST_rootstate_dir is defined
+   (PORTED in rust/build.rs) this C version is compiled as rootstate_dir_c. */
+#ifdef NY_RUST_rootstate_dir
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(rootstate_dir)(PyObject *self, PyObject *args)
 {
     PyObject *ret;
     NY_STOP_WORLD();
@@ -863,6 +878,7 @@ rootstate_dir(PyObject *self, PyObject *args)
     NY_START_WORLD();
     return ret;
 }
+#undef NY_C_NAME
 
 static PyMethodDef rootstate_methods[] =
 {

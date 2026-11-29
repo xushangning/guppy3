@@ -102,6 +102,12 @@ const PORTED: &[&str] = &[
     "ng_inverted",
     "ng_as_flat_list",
     "ng_domain_restricted",
+    // tier 5 (entry points with tests added in Phase 0)
+    "hv_update_dictowners",
+    "rootstate_new",
+    "rootstate_dir",
+    "hp_has_deferred_refcount",
+    "hp_xmemstats",
 ];
 
 /// The target Python's include directory and sys.hexversion (PY_VERSION_HEX,
@@ -137,7 +143,7 @@ fn main() {
         // guppy's own API
         .allowlist_type("Ny.*|ExtraType|HeapycState|NyHeap.*|InRelObject")
         .allowlist_function("Ny.*|iterable_.*|hv_.*|ng_.*|cli_.*|xt_.*|rootstate_.*|horizon_.*|rel_.*|nodetuple_.*|hp_.*")
-        .allowlist_var("hv_cli_.*_def|heapyc_def|xt_error|Ny.*_Spec|XT_.*|CLI_.*|NYHR_.*|rm|rm_mutex|tracer_mutex")
+        .allowlist_var("dlptr_.*|stderr|hv_cli_.*_def|heapyc_def|xt_error|Ny.*_Spec|XT_.*|CLI_.*|NYHR_.*|rm|rm_mutex|tracer_mutex")
         // CPython internals heapy reads
         .allowlist_type("_PyLockFlags|_is|_ts|_PyInterpreterFrame|PyCodeObject|PyFrameObject|_PyRuntimeState|PyGC_Head")
         .allowlist_var("_PyRuntime")

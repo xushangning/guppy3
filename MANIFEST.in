@@ -5,3 +5,5 @@ graft src
 include pyproject.toml
 include rust/Cargo.toml rust/Cargo.lock rust/build.rs rust/wrapper.h
 recursive-include rust/src *.rs
+include rust-toolchain.toml
+recursive-include rust/tools *.py

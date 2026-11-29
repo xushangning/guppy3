@@ -1,782 +1,622 @@
-//! NodeGraph methods (from src/heapy/nodegraph.c).
+//! NodeGraph: a graph of edges between objects, compared by address
+//! (src/heapy/nodegraph.c).
 
-use std::ffi::{c_int, c_void};
-use std::ptr::{null, null_mut};
-
-use pyo3::ffi as py;
-use pyo3::ffi::{PyObject, PyTypeObject};
-
-use crate::ffi::*;
-#[allow(unused_imports)]
-use crate::sets::NyMutNodeSet_NewHiding;
-#[allow(unused_imports)]
-use crate::sets::NyNodeSet_setobj;
-#[allow(unused_imports)]
-use crate::iterate::iterable_iterate;
-#[allow(unused_imports)]
-use crate::iterate::iterable_materialize_ordered;
-use crate::guard::ffi_guard;
-use crate::util::{new_ref, none, Owned};
-
-/// Iterator over a NodeGraph's edges.
-#[repr(C)]
-pub struct NyNodeGraphIterObject {
-    ob_base: PyObject,
-    nodegraph: *mut NyNodeGraphObject,
-    i: isize,
-    oldsize: isize,
-}
-
-
-
-
-/// `NodeGraph(iterable=None, is_mapping=False)`: tp_new.
-pub unsafe extern "C" fn ng_new(type_: *mut PyTypeObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let mut iterable: *mut PyObject = null_mut();
-        let mut is_mapping: *mut PyObject = null_mut();
-        let kwlist = [c"iterable".as_ptr(), c"is_mapping".as_ptr(), null()];
-        if py::PyArg_ParseTupleAndKeywords(
-            args,
-            kwds,
-            c"|OO:NodeGraph.__new__".as_ptr(),
-            kwlist.as_ptr(),
-            &mut iterable as *mut *mut PyObject,
-            &mut is_mapping as *mut *mut PyObject,
-        ) == 0
-        {
-            return null_mut();
-        }
-        let ng = NyNodeGraph_SubtypeNew(type_);
-        if ng.is_null() {
-            return null_mut();
-        }
-        if !is_mapping.is_null() {
-            match py::PyObject_IsTrue(is_mapping) {
-                -1 => {
-                    py::Py_DECREF(ng.cast());
-                    return null_mut();
-                }
-                0 => {}
-                _ => (*ng).is_mapping = 1,
-            }
-        }
-        if !iterable.is_null() && iterable != py::Py_None() && NyNodeGraph_Update(ng, iterable) == -1 {
-            py::Py_DECREF(ng.cast());
-            return null_mut();
-        }
-        ng.cast()
-    })
-}
-
-/// A new node set with the graph's hiding tag holding one end of every edge.
-unsafe fn edge_ends(ng: *mut NyNodeGraphObject, end: fn(&NyNodeGraphEdge) -> *mut PyObject) -> *mut PyObject {
-    let ns = NyMutNodeSet_NewHiding((*(*(*ng).ms).nodeset_exports).ms, (*ng)._hiding_tag_);
-    if ns.is_null() {
-        return null_mut();
-    }
-    for i in 0..(*ng).used_size {
-        if NyNodeSet_setobj(ns, end(&*(*ng).edges.offset(i))) == -1 {
-            py::Py_DECREF(ns.cast());
-            return null_mut();
-        }
-    }
-    ns.cast()
-}
-
-/// Getter `NG.domain`: the set of edge sources.
-pub unsafe extern "C" fn ng_get_domain(ng: *mut NyNodeGraphObject, _closure: *mut c_void) -> *mut PyObject {
-    ffi_guard(|| unsafe { edge_ends(ng, |e| e.src) })
-}
-
-/// Getter `NG.range`: the set of edge targets.
-pub unsafe extern "C" fn ng_get_range(ng: *mut NyNodeGraphObject, _closure: *mut c_void) -> *mut PyObject {
-    ffi_guard(|| unsafe { edge_ends(ng, |e| e.tgt) })
-}
-
-/// Edges with source `key`, as a slice into the (sorted) edge array.
-/// None with an exception set on error.
-pub(crate) unsafe fn region<'a>(ng: *mut NyNodeGraphObject, key: *mut PyObject) -> Option<&'a [NyNodeGraphEdge]> {
-    let mut lo: *mut NyNodeGraphEdge = null_mut();
-    let mut hi: *mut NyNodeGraphEdge = null_mut();
-    if NyNodeGraph_Region(ng, key, &mut lo, &mut hi) == -1 {
-        return None;
-    }
-    Some(if lo.is_null() || lo == hi { &[] } else { std::slice::from_raw_parts(lo, hi.offset_from(lo) as usize) })
-}
-
-#[repr(C)]
-struct RITravArg {
-    ng: *mut NyNodeGraphObject,
-    hs: *mut NyNodeSetObject,
-}
-
-unsafe extern "C" fn ng_relimg_trav(obj: *mut PyObject, ta: *mut RITravArg) -> c_int {
-    let Some(edges) = region((*ta).ng, obj) else { return -1 };
-    for e in edges {
-        if NyNodeSet_setobj((*ta).hs, e.tgt) == -1 {
-            return -1;
-        }
-    }
-    0
-}
-
-/// `NG.relimg(S)`: targets of the edges whose source is in S.
-pub unsafe extern "C" fn ng_relimg(ng: *mut NyNodeGraphObject, s: *mut PyObject) -> *mut NyNodeSetObject {
-    ffi_guard(|| unsafe {
-        let mat = iterable_materialize_ordered((*ng).ms, s);
-        if mat.is_null() {
-            return null_mut();
-        }
-        let _mat = Owned(mat);
-        let mut ta = RITravArg {
-            ng,
-            hs: NyMutNodeSet_NewHiding((*(*(*ng).ms).nodeset_exports).ms, (*ng)._hiding_tag_),
-        };
-        if ta.hs.is_null() {
-            return null_mut();
-        }
-        ng_maybesortetc(ng);
-        if iterable_iterate((*ng).ms, mat, as_visitproc!(ng_relimg_trav, RITravArg), (&raw mut ta).cast()) == -1 {
-            py::Py_DECREF(ta.hs.cast());
-            return null_mut();
-        }
-        ta.hs
-    })
-}
-
-#[repr(C)]
-struct DCTravArg {
-    ng: *mut NyNodeGraphObject,
-    ret: c_int,
-}
-
-unsafe extern "C" fn ng_dc_trav(obj: *mut PyObject, ta: *mut DCTravArg) -> c_int {
-    match region((*ta).ng, obj) {
-        None => -1,
-        Some([]) => {
-            (*ta).ret = 0;
-            1 // stop iterating
-        }
-        Some(_) => 0,
-    }
-}
-
-/// `NG.domain_covers(X) -> bool`: whether every element of X has an edge.
-pub unsafe extern "C" fn ng_domain_covers(ng: *mut NyNodeGraphObject, x: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let mat = iterable_materialize_ordered((*ng).ms, x);
-        if mat.is_null() {
-            return null_mut();
-        }
-        let _mat = Owned(mat);
-        let mut ta = DCTravArg { ng, ret: 1 };
-        if iterable_iterate((*ng).ms, mat, as_visitproc!(ng_dc_trav, DCTravArg), (&raw mut ta).cast()) == -1 {
-            return null_mut();
-        }
-        py::Py_NewRef(if ta.ret != 0 { py::Py_True() } else { py::Py_False() })
-    })
-}
-
-/// `NG.clear()`
-pub unsafe extern "C" fn ng_clear_method(ng: *mut NyNodeGraphObject, _arg: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        NyNodeGraph_Clear(ng);
-        py::Py_NewRef(py::Py_None())
-    })
-}
-
-/// `NG.add_edge(src, tgt)`
-pub unsafe extern "C" fn ng_add_edge(ng: *mut NyNodeGraphObject, args: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let mut src: *mut PyObject = null_mut();
-        let mut tgt: *mut PyObject = null_mut();
-        if py::PyArg_ParseTuple(args, c"OO:".as_ptr(), &mut src as *mut _, &mut tgt as *mut _) == 0
-            || NyNodeGraph_AddEdge(ng, src, tgt) == -1
-        {
-            return null_mut();
-        }
-        none()
-    })
-}
-
-/// `NG.update(iterable of edges)`
-pub unsafe extern "C" fn ng_update(ng: *mut NyNodeGraphObject, arg: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        if NyNodeGraph_Update(ng, arg) == -1 {
-            return null_mut();
-        }
-        none()
-    })
-}
-
-/// `NG.updated(iterable) -> NodeGraph`: an updated copy.
-pub unsafe extern "C" fn ng_updated(ng: *mut NyNodeGraphObject, arg: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let copy = NyNodeGraph_Copy(ng);
-        if copy.is_null() {
-            return null_mut();
-        }
-        if NyNodeGraph_Update(copy, arg) == -1 {
-            py::Py_DECREF(copy.cast());
-            return null_mut();
-        }
-        copy.cast()
-    })
-}
-
-/// `NG.copy() -> NodeGraph`
-pub unsafe extern "C" fn ng_copy(ng: *mut NyNodeGraphObject, _notused: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe { NyNodeGraph_Copy(ng).cast() })
-}
-
-/// tp_iter: iterator over the (sorted) edges as (src, tgt) tuples.
-pub unsafe extern "C" fn ng_iter(v: *mut NyNodeGraphObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let iter = crate::ffi::_PyObject_GC_New((*(*v).ms).NodeGraphIter_Type).cast::<NyNodeGraphIterObject>();
-        if iter.is_null() {
-            return null_mut();
-        }
-        (*iter).nodegraph = new_ref(v);
-        (*iter).i = 0;
-        ng_maybesortetc(v);
-        (*iter).oldsize = (*v).used_size;
-        py::PyObject_GC_Track(iter.cast());
-        iter.cast()
-    })
-}
-
-/// `NG.invert()`: reverse every edge in place.
-pub unsafe extern "C" fn ng_invert(ng: *mut NyNodeGraphObject, _notused: *mut c_void) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        if NyNodeGraph_Invert(ng) == -1 {
-            return null_mut();
-        }
-        none()
-    })
-}
-
-/// `NG.inverted() -> NodeGraph`: a copy with every edge reversed.
-pub unsafe extern "C" fn ng_inverted(ng: *mut NyNodeGraphObject, _notused: *mut c_void) -> *mut PyObject {
-    ffi_guard(|| unsafe { NyNodeGraph_Inverted(ng).cast() })
-}
-
-/// `NG.as_flat_list() -> [src0, tgt0, src1, tgt1, ...]`
-pub unsafe extern "C" fn ng_as_flat_list(ng: *mut NyNodeGraphObject, _arg: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let r = py::PyList_New(0);
-        if r.is_null() {
-            return null_mut();
-        }
-        for i in 0..(*ng).used_size {
-            let e = &*(*ng).edges.offset(i);
-            if py::PyList_Append(r, e.src) == -1 || py::PyList_Append(r, e.tgt) == -1 {
-                py::Py_DECREF(r);
-                return null_mut();
-            }
-        }
-        r
-    })
-}
-
-#[repr(C)]
-struct DRTravArg {
-    ng: *mut NyNodeGraphObject,
-    ret: *mut NyNodeGraphObject,
-}
-
-unsafe extern "C" fn ng_dr_trav(obj: *mut PyObject, ta: *mut DRTravArg) -> c_int {
-    let Some(edges) = region((*ta).ng, obj) else { return -1 };
-    for e in edges {
-        if NyNodeGraph_AddEdge((*ta).ret, obj, e.tgt) == -1 {
-            return -1;
-        }
-    }
-    0
-}
-
-/// `NG.domain_restricted(X) -> NodeGraph`: the edges whose source is in X.
-pub unsafe extern "C" fn ng_domain_restricted(ng: *mut NyNodeGraphObject, x: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let mat = iterable_materialize_ordered((*ng).ms, x);
-        if mat.is_null() {
-            return null_mut();
-        }
-        let _mat = Owned(mat);
-        let mut ta = DRTravArg { ng, ret: NyNodeGraph_SiblingNew(ng) };
-        if ta.ret.is_null() {
-            return null_mut();
-        }
-        if iterable_iterate((*ng).ms, mat, as_visitproc!(ng_dr_trav, DRTravArg), (&raw mut ta).cast()) == -1 {
-            py::Py_DECREF(ta.ret.cast());
-            return null_mut();
-        }
-        ta.ret.cast()
-    })
-}
-
-// ---------------------------------------------------------------------------
-// NodeGraph internals (NyNodeGraph_*, nodegraph.h) and type slots
-// ---------------------------------------------------------------------------
-
-use crate::util::{py_str, visitproc_of};
+use std::ffi::c_int;
 use std::mem::size_of;
+use std::ops::ControlFlow;
 
-fn roundupsize(n: isize) -> isize {
-    let mut nbits = 0;
-    let mut n2 = (n as usize) >> 5;
-    loop {
-        n2 >>= 3;
-        nbits += 3;
-        if n2 == 0 {
-            break;
+use pyo3::exceptions::{PyKeyError, PyNotImplementedError, PyRuntimeError, PyTypeError, PyValueError};
+use pyo3::ffi as py;
+use pyo3::ffi::PyObject;
+use pyo3::prelude::*;
+use pyo3::types::{PyList, PyTuple, PyType};
+use pyo3::{PyTraverseError, PyVisit};
+
+use crate::ffi::{NyHeapRelate, NyHeapTraverse, NyNodeGraphEdge, NyNodeGraphObject, PyGC_Head, NYHR_INTERATTR};
+use crate::gil::GilCell;
+use crate::iterate::{for_each_item, materialize_ordered};
+use crate::sets::NodeSet;
+use crate::visit::CONTINUE;
+
+/// An edge. `repr(C)` with the layout of the C `NyNodeGraphEdge`, which
+/// code not yet converted still reads through [`region`].
+#[repr(C)]
+pub struct Edge {
+    pub src: Py<PyAny>,
+    pub tgt: Py<PyAny>,
+}
+const _: () = assert!(size_of::<Edge>() == size_of::<NyNodeGraphEdge>());
+
+impl Edge {
+    fn key(&self) -> (usize, usize) {
+        (self.src.as_ptr() as usize, self.tgt.as_ptr() as usize)
+    }
+}
+
+struct Edges {
+    list: Vec<Edge>,
+    sorted: bool,
+}
+
+#[pyclass(module = "guppy.heapy.heapyc", name = "NodeGraph", subclass, frozen, mapping, immutable_type)]
+#[doc = "NodeGraph([iterable [,is_mapping]])\n\nConstruct a new NodeGraph object. The arguments are:\n\n    iterable         An iterable object that will be used to\n                     initialize the new nodegraph. It should yield a\n                     sequence of edges of the form (source, target).\n\n    is_mapping       A boolean which, if True, will cause the nodegraph\n                     to be treated like a 'mapping'. It will then, for the\n                     purpose of indexing, be expected to contain a single\n                     target for each source node.\n\nA NodeGraph object contains pairs of nodes (edges) and can be indexed\non the first node of the pair (the source of an edge) to find all\nsecond nodes of such pairs (the targets of those edges).\n\nNodeGraph objects are used internally in the heapy system, for example\nto record dict ownership and shortest-path graphs.\n\nThey may be used generally for mapping and dict-like purposes, but\ndiffer in the following:\n\no The mapping is based on object identity - no equality or hashing is\n  assumed, so any object can be used as a key. Only the address is used.\n  To distinguish this usage from that of ordinary dicts and sets, such\n  objects are called 'nodes'.\n\no There may be any number of targets associated with each source.\n\no Performance characteristics differ from dicts, in somewhat subtle ways.\n"]
+pub struct NodeGraph {
+    edges: GilCell<Edges>,
+    hiding_tag: GilCell<Option<Py<PyAny>>>,
+    is_mapping: bool,
+}
+
+impl NodeGraph {
+    fn with_mapping(is_mapping: bool) -> Self {
+        NodeGraph {
+            edges: GilCell::new(Edges { list: Vec::new(), sorted: false }),
+            hiding_tag: GilCell::new(None),
+            is_mapping,
         }
     }
-    ((n >> nbits) + 1) << nbits
-}
 
-unsafe fn edges_mut<'a>(ng: *mut NyNodeGraphObject) -> &'a mut [NyNodeGraphEdge] {
-    if (*ng).edges.is_null() {
-        &mut []
-    } else {
-        std::slice::from_raw_parts_mut((*ng).edges, (*ng).used_size as usize)
+    /// A new empty, non-mapping NodeGraph.
+    pub fn new_empty(py: Python<'_>) -> PyResult<Bound<'_, NodeGraph>> {
+        Bound::new(py, Self::with_mapping(false))
+    }
+
+    /// An empty graph of the same type and behaviour (hiding tag, flags).
+    /// Made by NodeGraph's own `__new__`, so a subclass's `__new__` and
+    /// `__init__` are not run.
+    pub fn sibling<'py>(slf: &Bound<'py, NodeGraph>) -> PyResult<Bound<'py, NodeGraph>> {
+        let py = slf.py();
+        let ty: Bound<'py, PyType> = slf.get_type();
+        let new = py.get_type::<NodeGraph>().getattr("__new__")?;
+        let ng = new.call1((ty, py.None(), slf.get().is_mapping))?.cast_into::<NodeGraph>()?;
+        ng.get().hiding_tag.set(py, slf.get().hiding_tag.get_ref(py));
+        Ok(ng)
+    }
+
+    pub fn hiding_tag(&self, py: Python<'_>) -> Option<Py<PyAny>> {
+        self.hiding_tag.get_ref(py)
+    }
+
+    pub fn is_mapping(&self) -> bool {
+        self.is_mapping
+    }
+
+    /// Add an edge. A repeat of the last edge is skipped.
+    pub fn add_edge(&self, py: Python<'_>, src: &Bound<'_, PyAny>, tgt: &Bound<'_, PyAny>) {
+        let mut e = self.edges.borrow_mut(py);
+        if let Some(last) = e.list.last() {
+            if last.src.is(src) && last.tgt.is(tgt) {
+                return;
+            }
+        }
+        e.list.push(Edge { src: src.clone().unbind(), tgt: tgt.clone().unbind() });
+        e.sorted = false;
+    }
+
+    /// Sort by (src, tgt) address and drop duplicate edges (ng_sortetc).
+    fn sort(&self, py: Python<'_>) {
+        let garbage = {
+            let mut e = self.edges.borrow_mut(py);
+            if e.sorted {
+                return;
+            }
+            e.list.sort_unstable_by_key(Edge::key);
+            let mut garbage = Vec::new();
+            let mut kept: Vec<Edge> = Vec::with_capacity(e.list.len());
+            for edge in e.list.drain(..) {
+                if kept.last().is_some_and(|l| l.key() == edge.key()) {
+                    garbage.push(edge);
+                } else {
+                    kept.push(edge);
+                }
+            }
+            kept.shrink_to_fit();
+            e.list = kept;
+            e.sorted = true;
+            garbage
+        };
+        drop(garbage); // after the borrow: a decref may run code
+    }
+
+    /// Run `f` on the edges with source `key` (binary search after sorting).
+    /// `f` must not call Python code or release references.
+    pub fn with_region<R>(&self, py: Python<'_>, key: *mut PyObject, f: impl FnOnce(&[Edge]) -> R) -> R {
+        self.sort(py);
+        let e = self.edges.borrow(py);
+        let k = key as usize;
+        let lo = e.list.partition_point(|x| (x.src.as_ptr() as usize) < k);
+        let hi = lo + e.list[lo..].partition_point(|x| x.src.as_ptr() as usize == k);
+        f(&e.list[lo..hi])
+    }
+
+    /// The targets of the edges with source `key`.
+    pub fn targets<'py>(&self, py: Python<'py>, key: &Bound<'py, PyAny>) -> Vec<Bound<'py, PyAny>> {
+        self.with_region(py, key.as_ptr(), |es| es.iter().map(|e| e.tgt.bind(py).clone()).collect())
+    }
+
+    /// Remove all edges.
+    pub fn clear_edges(&self, py: Python<'_>) {
+        let old = std::mem::take(&mut self.edges.borrow_mut(py).list);
+        drop(old);
+    }
+
+    /// Exchange the contents of two graphs with the same behaviour.
+    pub fn swap(&self, py: Python<'_>, other: &NodeGraph) -> PyResult<()> {
+        if self.is_mapping != other.is_mapping {
+            return Err(PyValueError::new_err("swap: nodegraphs have different behavior"));
+        }
+        if std::ptr::eq(self, other) {
+            return Ok(());
+        }
+        std::mem::swap(&mut *self.edges.borrow_mut(py), &mut *other.edges.borrow_mut(py));
+        std::mem::swap(&mut *self.hiding_tag.borrow_mut(py), &mut *other.hiding_tag.borrow_mut(py));
+        Ok(())
+    }
+
+    /// Add the edges of `u`, an iterable of (src, tgt) pairs (e.g. a NodeGraph).
+    pub fn update_from(&self, u: &Bound<'_, PyAny>) -> PyResult<()> {
+        let py = u.py();
+        let mat = materialize_ordered(u)?;
+        for_each_item(&mat, |item| {
+            let pair = match item.cast::<PyTuple>() {
+                Ok(t) if t.len() == 2 => t,
+                _ => return Err(PyTypeError::new_err("update: right argument must be sequence of 2-tuples")),
+            };
+            self.add_edge(py, &pair.get_item(0)?, &pair.get_item(1)?);
+            CONTINUE
+        })?;
+        Ok(())
+    }
+
+    fn snapshot<'py>(&self, py: Python<'py>) -> Vec<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
+        self.edges.borrow(py).list.iter().map(|e| (e.src.bind(py).clone(), e.tgt.bind(py).clone())).collect()
+    }
+
+    fn edge_ends<'py>(&self, py: Python<'py>, src: bool) -> PyResult<NodeSet<'py>> {
+        let tag = self.hiding_tag(py).map(|t| t.into_bound(py));
+        let ns = NodeSet::new_hiding(py, tag.as_ref())?;
+        for (s, t) in self.snapshot(py) {
+            ns.insert(if src { &s } else { &t })?;
+        }
+        Ok(ns)
+    }
+
+    fn copy_of<'py>(slf: &Bound<'py, NodeGraph>) -> PyResult<Bound<'py, NodeGraph>> {
+        let cp = Self::sibling(slf)?;
+        cp.get().update_from(slf.as_any())?;
+        Ok(cp)
+    }
+
+    fn invert_edges(&self, py: Python<'_>) {
+        let mut e = self.edges.borrow_mut(py);
+        for edge in e.list.iter_mut() {
+            std::mem::swap(&mut edge.src, &mut edge.tgt);
+        }
+        e.sorted = false;
     }
 }
 
-type Visit = Option<unsafe extern "C" fn(*mut PyObject, *mut c_void) -> c_int>;
+#[pymethods]
+impl NodeGraph {
+    #[new]
+    #[pyo3(signature = (iterable = None, is_mapping = None), text_signature = None)]
+    fn py_new(iterable: Option<&Bound<'_, PyAny>>, is_mapping: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
+        let is_mapping = match is_mapping {
+            Some(m) => m.is_truthy()?,
+            None => false,
+        };
+        let ng = Self::with_mapping(is_mapping);
+        if let Some(it) = iterable.filter(|it| !it.is_none()) {
+            ng.update_from(it)?;
+        }
+        Ok(ng)
+    }
 
-// ---- NodeGraph iterator ---------------------------------------------------
+    #[getter(_hiding_tag_)]
+    #[doc = "The hiding tag: if it is the the same object as the hiding tag\nof a HeapView object, the nodegraph will be hidden from that view."]
+    fn get_hiding_tag(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        self.hiding_tag(py).ok_or_else(|| pyo3::exceptions::PyAttributeError::new_err("_hiding_tag_"))
+    }
 
-pub unsafe extern "C" fn ngiter_clear(it: *mut NyNodeGraphIterObject) -> c_int {
-    let ng = std::mem::replace(&mut (*it).nodegraph, null_mut());
-    py::Py_XDECREF(ng.cast());
-    0
+    #[setter(_hiding_tag_)]
+    fn set_hiding_tag(&self, py: Python<'_>, value: Py<PyAny>) {
+        self.hiding_tag.set(py, Some(value));
+    }
+
+    #[deleter(_hiding_tag_)]
+    fn del_hiding_tag(&self, py: Python<'_>) {
+        self.hiding_tag.set(py, None);
+    }
+
+    #[getter(is_mapping)]
+    #[doc = "NG.is_mapping : boolean kind, read only\n\nTrue if NG is a 'mapping'. Then, only one edge is allowed for each\nsource; indexing returns the actual target object instead of a tuple\nof targets."]
+    fn get_is_mapping(&self) -> u8 {
+        self.is_mapping.into()
+    }
+
+    #[getter(is_sorted)]
+    #[doc = "NG.is_sorted : boolean kind, read only\n\nTrue if NG is sorted. It will become unsorted after any update. It\nwill need to be sorted to make it possible to find edges\n(implementation uses binary search). Any indexing operation will\nautomatically sort it if it was not already sorted.  The flag is\ncurrently used from Python to see if the nodegraph has been used at\nleast once after update, so that it will not be cleared too early."]
+    fn get_is_sorted(&self, py: Python<'_>) -> u8 {
+        self.edges.borrow(py).sorted.into()
+    }
+
+    #[pyo3(name = "add_edge", signature = (source, target, /), text_signature = None)]
+    #[doc = "NG.add_edge(source, target)\n\nAdd to NG, an edge from source to target."]
+    fn py_add_edge(&self, py: Python<'_>, source: &Bound<'_, PyAny>, target: &Bound<'_, PyAny>) {
+        self.add_edge(py, source, target)
+    }
+
+    #[pyo3(signature = (srcs, tgt, /), text_signature = None)]
+    #[doc = "NG.add_edges_n1(srcs:iterable, tgt)\n\nAdd to NG, for each src in srcs, an edge from src to tgt."]
+    fn add_edges_n1(&self, srcs: &Bound<'_, PyAny>, tgt: &Bound<'_, PyAny>) -> PyResult<()> {
+        let py = srcs.py();
+        let mat = materialize_ordered(srcs)?;
+        for_each_item(&mat, |src| {
+            self.add_edge(py, &src, tgt);
+            CONTINUE
+        })?;
+        Ok(())
+    }
+
+    #[pyo3(text_signature = "($self, /)")]
+    #[doc = "NG.as_flat_list() -> list\n\nReturn the edges of NG in the form [src0, tgt0, src1, tgt1 ...]."]
+    fn as_flat_list<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
+        PyList::new(py, self.snapshot(py).into_iter().flat_map(|(s, t)| [s, t]))
+    }
+
+    #[pyo3(text_signature = "($self, /)")]
+    #[doc = "NG.clear()\n\nRemove all items from NG."]
+    fn clear(&self, py: Python<'_>) {
+        self.clear_edges(py)
+    }
+
+    #[pyo3(text_signature = "($self, /)")]
+    #[doc = "NG.copy() -> NodeGraph\n\nReturn a copy of NG."]
+    fn copy<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, NodeGraph>> {
+        Self::copy_of(slf)
+    }
+
+    #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
+    #[doc = "NG.domain_covers(X:iterable) -> bool\n\nReturn True if each node in X is the source of some edge in NG, False otherwise."]
+    fn domain_covers(&self, object: &Bound<'_, PyAny>) -> PyResult<bool> {
+        let py = object.py();
+        let mat = materialize_ordered(object)?;
+        for_each_item(&mat, |x| {
+            Ok(if self.with_region(py, x.as_ptr(), |es| es.is_empty()) { ControlFlow::Break(()) } else { ControlFlow::Continue(()) })
+        })
+    }
+
+    #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
+    #[doc = "NG.domain_restricted(X:iterable) -> NodeGraph\n\nReturn a new NodeGraph, containing those edges in NG that have source in X."]
+    fn domain_restricted<'py>(slf: &Bound<'py, Self>, object: &Bound<'py, PyAny>) -> PyResult<Bound<'py, NodeGraph>> {
+        let py = slf.py();
+        let ret = Self::sibling(slf)?;
+        let mat = materialize_ordered(object)?;
+        for_each_item(&mat, |x| {
+            for tgt in slf.get().targets(py, &x) {
+                ret.get().add_edge(py, &x, &tgt);
+            }
+            CONTINUE
+        })?;
+        Ok(ret)
+    }
+
+    #[pyo3(text_signature = "($self, /)")]
+    #[doc = "NG.get_domain() -> NodeSet\n\nReturn the set of nodes that are the source of some edge in NG."]
+    fn get_domain<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        Ok(self.edge_ends(py, true)?.into_any())
+    }
+
+    #[pyo3(text_signature = "($self, /)")]
+    #[doc = "NG.get_range() -> NodeSet\n\nReturn the set of nodes that are the target of some edge in NG."]
+    fn get_range<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        Ok(self.edge_ends(py, false)?.into_any())
+    }
+
+    #[pyo3(text_signature = "($self, /)")]
+    #[doc = "NG.invert()\n\nInvert the edges of NG."]
+    fn invert(&self, py: Python<'_>) {
+        self.invert_edges(py)
+    }
+
+    #[pyo3(text_signature = "($self, /)")]
+    #[doc = "NG.inverted() -> NodeGraph\n\nReturn a copy of NG with the edges inverted."]
+    fn inverted<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, NodeGraph>> {
+        let cp = Self::copy_of(slf)?;
+        cp.get().invert_edges(slf.py());
+        Ok(cp)
+    }
+
+    #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
+    #[doc = "NG.relimg(X:iterable) -> NodeSet\n\nReturn the relational image of NG wrt X. That is, the set of nodes\nthat are the target of some edge that have its source in X."]
+    fn relimg<'py>(&self, object: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        let py = object.py();
+        let mat = materialize_ordered(object)?;
+        let tag = self.hiding_tag(py).map(|t| t.into_bound(py));
+        let ns = NodeSet::new_hiding(py, tag.as_ref())?;
+        for_each_item(&mat, |x| {
+            for tgt in self.targets(py, &x) {
+                ns.insert(&tgt)?;
+            }
+            CONTINUE
+        })?;
+        Ok(ns.into_any())
+    }
+
+    #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
+    #[doc = "NG.update(X:iterable)\n\nUpdate NG with the edges from X,\nspecified as pairs of the form (source, target)."]
+    fn update(&self, object: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.update_from(object)
+    }
+
+    #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
+    #[doc = "NG.updated(X:iterable) -> NodeGraph\n\nReturn a copy of NG updated with the edges from X,\nspecified as pairs of the form (source, target)."]
+    fn updated<'py>(slf: &Bound<'py, Self>, object: &Bound<'py, PyAny>) -> PyResult<Bound<'py, NodeGraph>> {
+        let cp = Self::copy_of(slf)?;
+        cp.get().update_from(object)?;
+        Ok(cp)
+    }
+
+    fn __len__(&self, py: Python<'_>) -> usize {
+        self.sort(py);
+        self.edges.borrow(py).list.len()
+    }
+
+    /// The target (mapping) or tuple of targets of `key`.
+    fn __getitem__<'py>(&self, key: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        let py = key.py();
+        let mut tgts = self.targets(py, key);
+        if self.is_mapping {
+            return match tgts.len() {
+                0 => Err(PyKeyError::new_err(key.clone().unbind())),
+                1 => Ok(tgts.pop().expect("one target")),
+                _ => Err(PyValueError::new_err("Ambiguos mapping")),
+            };
+        }
+        Ok(PyTuple::new(py, tgts)?.into_any())
+    }
+
+    /// Replace the target(s) of `key` without changing the number of edges.
+    fn __setitem__(&self, key: &Bound<'_, PyAny>, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        const CANT_RESIZE: &str = "ng_ass_sub: can not change number of edges (wants to always be fast);\nconsider using .add_edge() etc. instead.";
+        let py = key.py();
+        let new: Vec<Py<PyAny>> = if self.is_mapping {
+            vec![value.clone().unbind()]
+        } else {
+            let t = value.cast::<PyTuple>().map_err(|_| PyTypeError::new_err("ng_ass_sub: value to assign must be a tuple"))?;
+            t.iter().map(Bound::unbind).collect()
+        };
+        self.sort(py);
+        let garbage = {
+            let mut e = self.edges.borrow_mut(py);
+            let k = key.as_ptr() as usize;
+            let lo = e.list.partition_point(|x| (x.src.as_ptr() as usize) < k);
+            let hi = lo + e.list[lo..].partition_point(|x| x.src.as_ptr() as usize == k);
+            if hi - lo != new.len() {
+                return Err(PyValueError::new_err(CANT_RESIZE));
+            }
+            // Old targets are released only after the borrow ends.
+            e.list[lo..hi].iter_mut().zip(new).map(|(edge, t)| std::mem::replace(&mut edge.tgt, t)).collect::<Vec<_>>()
+        };
+        drop(garbage);
+        Ok(())
+    }
+
+    fn __delitem__(&self, _key: &Bound<'_, PyAny>) -> PyResult<()> {
+        Err(PyNotImplementedError::new_err("Item deletion is not implemented for nodegraphs."))
+    }
+
+    /// Iterator over the (sorted) edges as (src, tgt) tuples.
+    fn __iter__(slf: &Bound<'_, Self>) -> NodeGraphIter {
+        let py = slf.py();
+        slf.get().sort(py);
+        let oldsize = slf.get().edges.borrow(py).list.len();
+        NodeGraphIter { ng: slf.clone().unbind(), pos: GilCell::new(0), oldsize }
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        // SAFETY: tp_traverse runs with the GIL held.
+        let py = unsafe { Python::assume_attached() };
+        if let Some(e) = self.edges.try_borrow(py) {
+            for edge in &e.list {
+                visit.call(&edge.src)?;
+                visit.call(&edge.tgt)?;
+            }
+        }
+        if let Some(tag) = self.hiding_tag.try_borrow(py) {
+            visit.call(&*tag)?;
+        }
+        Ok(())
+    }
+
+    fn __clear__(&self) {
+        // SAFETY: tp_clear runs with the GIL held.
+        let py = unsafe { Python::assume_attached() };
+        self.hiding_tag.set(py, None);
+        self.clear_edges(py);
+    }
 }
 
-pub unsafe extern "C" fn ngiter_dealloc(it: *mut NyNodeGraphIterObject) {
-    let tp = py::Py_TYPE(it.cast());
-    py::PyObject_GC_UnTrack(it.cast());
-    ngiter_clear(it);
-    py::PyObject_GC_Del(it.cast());
-    py::Py_DECREF(tp.cast());
+#[pyclass(module = "guppy.heapy.heapyc", name = "nodegraph_iterator", frozen, immutable_type)]
+pub struct NodeGraphIter {
+    ng: Py<NodeGraph>,
+    pos: GilCell<usize>,
+    oldsize: usize,
 }
 
-pub unsafe extern "C" fn ngiter_traverse(it: *mut NyNodeGraphIterObject, visit: Visit, arg: *mut c_void) -> c_int {
-    visit!(visit, arg, py::Py_TYPE(it.cast()));
-    visit!(visit, arg, (*it).nodegraph);
-    0
+#[pymethods]
+impl NodeGraphIter {
+    fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+        slf
+    }
+
+    fn __next__<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyTuple>>> {
+        let ng = self.ng.get();
+        let edges = ng.edges.borrow(py);
+        let mut pos = self.pos.borrow_mut(py);
+        if *pos >= edges.list.len() {
+            return Ok(None);
+        }
+        if edges.list.len() != self.oldsize || !edges.sorted {
+            return Err(PyRuntimeError::new_err("nodegraph changed size during iteration"));
+        }
+        let e = &edges.list[*pos];
+        *pos += 1;
+        let (s, t) = (e.src.bind(py).clone(), e.tgt.bind(py).clone());
+        drop(edges);
+        Ok(Some(PyTuple::new(py, [s, t])?))
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.ng)
+    }
 }
 
-/// tp_iternext: the next edge as (src, tgt).
-pub unsafe extern "C" fn ngiter_iternext(ngi: *mut NyNodeGraphIterObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let ng = (*ngi).nodegraph;
-        if (*ngi).i >= (*ng).used_size {
-            return null_mut();
+// ---- heapdef hooks: how HeapView sizes, traverses and relates NodeGraphs ---
+
+/// The NodeGraph a heapdef hook was called with.
+///
+/// # Safety
+/// `obj` must be a live NodeGraph (the heapdef is registered for its type).
+unsafe fn ng_of<'a>(obj: *mut PyObject) -> &'a NodeGraph {
+    // SAFETY: per the contract; frozen pyclasses give out shared references.
+    unsafe {
+        let py = Python::assume_attached();
+        let b = Borrowed::from_ptr(py, obj).cast_unchecked::<NodeGraph>();
+        &*(b.get() as *const NodeGraph)
+    }
+}
+
+pub unsafe extern "C" fn nodegraph_size(obj: *mut PyObject) -> usize {
+    crate::guard::ffi_guard(|| unsafe {
+        let py = Python::assume_attached();
+        let ng = ng_of(obj);
+        let mut z = (*py::Py_TYPE(obj)).tp_basicsize as usize + ng.edges.borrow(py).list.capacity() * size_of::<Edge>();
+        if py::PyObject_IS_GC(obj) != 0 {
+            z += size_of::<PyGC_Head>();
         }
-        if (*ng).used_size != (*ngi).oldsize || (*ng).is_sorted == 0 {
-            py::PyErr_SetString(py::PyExc_RuntimeError, c"nodegraph changed size during iteration".as_ptr());
-            return null_mut();
-        }
-        let ret = py::PyTuple_New(2);
-        if ret.is_null() {
-            return null_mut();
-        }
-        let e = &*(*ng).edges.offset((*ngi).i);
-        py::PyTuple_SET_ITEM(ret, 0, py::Py_NewRef(e.src));
-        py::PyTuple_SET_ITEM(ret, 1, py::Py_NewRef(e.tgt));
-        (*ngi).i += 1;
-        ret
+        z
     })
 }
 
-// ---- edges --------------------------------------------------------------
-
-/// Remove all edges.
-pub unsafe extern "C" fn NyNodeGraph_Clear(ng: *mut NyNodeGraphObject) {
-    let edges = (*ng).edges;
-    let n = (*ng).used_size;
-    (*ng).edges = null_mut();
-    (*ng).used_size = 0;
-    (*ng).allo_size = 0;
-    // Release after detaching: a decref may run code that uses the graph.
-    for i in 0..n {
-        let e = &mut *edges.offset(i);
-        py::Py_XDECREF(std::mem::replace(&mut e.src, null_mut()));
-        py::Py_XDECREF(std::mem::replace(&mut e.tgt, null_mut()));
-    }
-    py::PyMem_Free(edges.cast());
-}
-
-pub unsafe extern "C" fn ng_gc_clear(ng: *mut NyNodeGraphObject) -> c_int {
-    py::Py_XDECREF(std::mem::replace(&mut (*ng)._hiding_tag_, null_mut()));
-    NyNodeGraph_Clear(ng);
-    0
-}
-
-pub unsafe extern "C" fn ng_dealloc(v: *mut PyObject) {
-    if py::PyObject_CallFinalizerFromDealloc(v) != 0 {
-        return; // resurrected
-    }
-    let tp = py::Py_TYPE(v);
-    py::PyObject_GC_UnTrack(v.cast());
-    ng_gc_clear(v.cast());
-    ((*tp).tp_free.expect("NodeGraph type without tp_free"))(v.cast());
-    py::Py_DECREF(tp.cast());
-}
-
-pub unsafe extern "C" fn ng_gc_traverse(ng: *mut NyNodeGraphObject, visit: Visit, arg: *mut c_void) -> c_int {
-    visit!(visit, arg, py::Py_TYPE(ng.cast()));
-    for e in edges_mut(ng).iter() {
-        visit!(visit, arg, e.src);
-        visit!(visit, arg, e.tgt);
-    }
-    visit!(visit, arg, (*ng)._hiding_tag_);
-    0
-}
-
-/// Add an edge (new references). A repeat of the last edge is skipped
-/// unless the graph preserves duplicates.
-pub unsafe extern "C" fn NyNodeGraph_AddEdge(ng: *mut NyNodeGraphObject, src: *mut PyObject, tgt: *mut PyObject) -> c_int {
-    let g = &mut *ng;
-    if g.is_preserving_duplicates == 0 && g.used_size > 0 {
-        let last = &*g.edges.offset(g.used_size - 1);
-        if last.src == src && last.tgt == tgt {
-            return 0;
+pub unsafe extern "C" fn nodegraph_traverse(t: *mut NyHeapTraverse) -> c_int {
+    crate::guard::ffi_guard(|| unsafe {
+        let t = &*t;
+        let py = Python::assume_attached();
+        let tag = ng_of(t.obj).hiding_tag.borrow(py).as_ref().map_or(std::ptr::null_mut(), |o| o.as_ptr());
+        if t._hiding_tag_ != tag {
+            let trav = (*py::Py_TYPE(t.obj)).tp_traverse.expect("NodeGraph without tp_traverse");
+            return trav(t.obj, crate::util::visitproc_of(t.visit), t.arg);
         }
-    }
-    if g.used_size >= g.allo_size {
-        let allo = roundupsize(g.used_size + 1);
-        let edges = py::PyMem_Realloc(g.edges.cast(), allo as usize * size_of::<NyNodeGraphEdge>());
-        if edges.is_null() {
-            py::PyErr_NoMemory();
-            return -1;
-        }
-        g.edges = edges.cast();
-        g.allo_size = allo;
-    }
-    *g.edges.offset(g.used_size) = NyNodeGraphEdge { src: py::Py_NewRef(src), tgt: py::Py_NewRef(tgt) };
-    g.used_size += 1;
-    g.is_sorted = 0;
-    0
+        0
+    })
 }
 
-/// Sort by (src, tgt) address (src only when preserving duplicates), drop
-/// duplicate edges, and shrink the allocation (ng_sortetc).
-unsafe fn sortetc(ng: *mut NyNodeGraphObject) {
-    let g = &mut *ng;
-    let edges = edges_mut(ng);
-    if g.is_preserving_duplicates != 0 {
-        edges.sort_by_key(|e| e.src as usize);
-    } else {
-        edges.sort_unstable_by_key(|e| (e.src as usize, e.tgt as usize));
-        // Remove duplicates, releasing their references.
-        let mut dst = usize::from(!edges.is_empty());
-        for src in 1..edges.len() {
-            let (s, t) = (edges[src].src, edges[src].tgt);
-            if s == edges[dst - 1].src && t == edges[dst - 1].tgt {
-                py::Py_DECREF(s);
-                py::Py_DECREF(t);
-            } else {
-                edges[dst] = edges[src];
-                dst += 1;
+pub unsafe extern "C" fn nodegraph_relate(r: *mut NyHeapRelate) -> c_int {
+    crate::guard::ffi_guard(|| unsafe {
+        let py = Python::assume_attached();
+        let rr = &*r;
+        let visit = rr.visit.expect("NULL relate visit");
+        let names: Vec<String> = {
+            let e = ng_of(rr.src).edges.borrow(py);
+            let mut names = Vec::new();
+            for (i, edge) in e.list.iter().enumerate() {
+                if rr.tgt == edge.src.as_ptr() {
+                    names.push(format!("edges[{i}].src"));
+                }
+                if rr.tgt == edge.tgt.as_ptr() {
+                    names.push(format!("edges[{i}].tgt"));
+                }
+            }
+            names
+        };
+        for name in names {
+            if visit(NYHR_INTERATTR, crate::util::py_str(&name), r) != 0 {
+                return 0;
             }
         }
-        g.used_size = dst as isize;
-    }
-    let trimmed = py::PyMem_Realloc(g.edges.cast(), g.used_size as usize * size_of::<NyNodeGraphEdge>());
-    if !trimmed.is_null() {
-        g.edges = trimmed.cast();
-        g.allo_size = g.used_size;
-    }
-    g.is_sorted = 1;
+        0
+    })
 }
 
-/// Sort the edges if they are not sorted already.
-pub unsafe extern "C" fn ng_maybesortetc(ng: *mut NyNodeGraphObject) {
-    if (*ng).is_sorted == 0 {
-        sortetc(ng);
+// ---- raw interface for code not yet converted --------------------------------
+
+/// The NodeGraph behind a pointer held by unconverted code.
+///
+/// # Safety
+/// `ng` must point to a live NodeGraph.
+pub unsafe fn raw<'a>(ng: *mut NyNodeGraphObject) -> &'a NodeGraph {
+    unsafe { ng_of(ng.cast()) }
+}
+
+pub unsafe fn NyNodeGraph_New(_ms: *mut crate::ffi::HeapycState) -> *mut NyNodeGraphObject {
+    let py = unsafe { Python::assume_attached() };
+    match NodeGraph::new_empty(py) {
+        Ok(ng) => ng.into_ptr().cast(),
+        Err(e) => {
+            e.restore(py);
+            std::ptr::null_mut()
+        }
     }
 }
 
-/// The edges with source `key`: binary search in the sorted edge array.
-pub unsafe extern "C" fn NyNodeGraph_Region(
+pub unsafe fn NyNodeGraph_AddEdge(ng: *mut NyNodeGraphObject, src: *mut PyObject, tgt: *mut PyObject) -> c_int {
+    unsafe {
+        let py = Python::assume_attached();
+        raw(ng).add_edge(py, &Borrowed::from_ptr(py, src), &Borrowed::from_ptr(py, tgt));
+    }
+    0
+}
+
+pub unsafe fn NyNodeGraph_Clear(ng: *mut NyNodeGraphObject) {
+    unsafe { raw(ng).clear_edges(Python::assume_attached()) }
+}
+
+pub unsafe fn NyNodeGraph_SiblingNew(ng: *mut NyNodeGraphObject) -> *mut NyNodeGraphObject {
+    unsafe {
+        let py = Python::assume_attached();
+        let b = Borrowed::from_ptr(py, ng.cast()).cast_unchecked::<NodeGraph>();
+        match NodeGraph::sibling(&b) {
+            Ok(s) => s.into_ptr().cast(),
+            Err(e) => {
+                e.restore(py);
+                std::ptr::null_mut()
+            }
+        }
+    }
+}
+
+pub unsafe fn NyNodeGraph_Swap(a: *mut NyNodeGraphObject, b: *mut NyNodeGraphObject) -> c_int {
+    unsafe {
+        let py = Python::assume_attached();
+        match raw(a).swap(py, raw(b)) {
+            Ok(()) => 0,
+            Err(e) => {
+                e.restore(py);
+                -1
+            }
+        }
+    }
+}
+
+/// Edges with source `key`, as a slice into the sorted edge list (same
+/// layout as `NyNodeGraphEdge`). The slice is valid until the graph changes.
+pub(crate) unsafe fn region<'a>(ng: *mut NyNodeGraphObject, key: *mut PyObject) -> Option<&'a [NyNodeGraphEdge]> {
+    unsafe {
+        let py = Python::assume_attached();
+        Some(raw(ng).with_region(py, key, |es| std::slice::from_raw_parts(es.as_ptr().cast::<NyNodeGraphEdge>(), es.len())))
+    }
+}
+
+pub unsafe fn NyNodeGraph_Region(
     ng: *mut NyNodeGraphObject,
     key: *mut PyObject,
     lop: *mut *mut NyNodeGraphEdge,
     hip: *mut *mut NyNodeGraphEdge,
 ) -> c_int {
-    ng_maybesortetc(ng);
-    let edges = edges_mut(ng);
-    let k = key as usize;
-    let lo = edges.partition_point(|e| (e.src as usize) < k);
-    let hi = lo + edges[lo..].partition_point(|e| e.src as usize == k);
-    let base = (*ng).edges;
-    if base.is_null() {
-        *lop = base;
-        *hip = base;
-    } else {
-        *lop = base.add(lo);
-        *hip = base.add(hi);
+    unsafe {
+        let es = region(ng, key).unwrap_or(&[]);
+        *lop = es.as_ptr().cast_mut();
+        *hip = es.as_ptr().add(es.len()).cast_mut();
     }
     0
-}
-
-#[repr(C)]
-struct AETravArg {
-    ng: *mut NyNodeGraphObject,
-    tgt: *mut PyObject,
-}
-
-unsafe extern "C" fn ng_add_edges_n1_trav(obj: *mut PyObject, ta: *mut AETravArg) -> c_int {
-    if NyNodeGraph_AddEdge((*ta).ng, obj, (*ta).tgt) == -1 {
-        -1
-    } else {
-        0
-    }
-}
-
-/// `NG.add_edges_n1(srcs, tgt)`: an edge from each src to tgt.
-pub unsafe extern "C" fn ng_add_edges_n1(ng: *mut NyNodeGraphObject, args: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        let mut it: *mut PyObject = null_mut();
-        let mut ta = AETravArg { ng, tgt: null_mut() };
-        if py::PyArg_ParseTuple(args, c"OO:".as_ptr(), &mut it as *mut _, &mut ta.tgt as *mut _) == 0 {
-            return null_mut();
-        }
-        let mat = iterable_materialize_ordered((*ng).ms, it);
-        if mat.is_null() {
-            return null_mut();
-        }
-        let _mat = Owned(mat);
-        if iterable_iterate((*ng).ms, mat, as_visitproc!(ng_add_edges_n1_trav, AETravArg), (&raw mut ta).cast()) == -1 {
-            return null_mut();
-        }
-        none()
-    })
-}
-
-// ---- constructors and whole-graph operations ------------------------------
-
-pub unsafe extern "C" fn NyNodeGraph_SubtypeNew(type_: *mut PyTypeObject) -> *mut NyNodeGraphObject {
-    let ms: *mut HeapycState = crate::util::type_state(type_);
-    let ng = ((*type_).tp_alloc.expect("NodeGraph type without tp_alloc"))(type_, 1).cast::<NyNodeGraphObject>();
-    if ng.is_null() {
-        return null_mut();
-    }
-    let g = &mut *ng;
-    g.ms = ms;
-    g._hiding_tag_ = null_mut();
-    g.allo_size = 0;
-    g.used_size = 0;
-    g.is_sorted = 0;
-    g.is_mapping = 0;
-    g.is_preserving_duplicates = 0;
-    g.edges = null_mut();
-    ng
-}
-
-/// An empty graph of the same type and behaviour (hiding tag, flags).
-pub unsafe extern "C" fn NyNodeGraph_SiblingNew(ng: *mut NyNodeGraphObject) -> *mut NyNodeGraphObject {
-    let cp = NyNodeGraph_SubtypeNew(py::Py_TYPE(ng.cast()));
-    if cp.is_null() {
-        return null_mut();
-    }
-    let he = (*ng)._hiding_tag_;
-    py::Py_XINCREF(he);
-    py::Py_XDECREF(std::mem::replace(&mut (*cp)._hiding_tag_, he));
-    (*cp).is_mapping = (*ng).is_mapping;
-    (*cp).is_preserving_duplicates = (*ng).is_preserving_duplicates;
-    cp
-}
-
-pub unsafe extern "C" fn NyNodeGraph_Copy(ng: *mut NyNodeGraphObject) -> *mut NyNodeGraphObject {
-    let cp = NyNodeGraph_SiblingNew(ng);
-    if cp.is_null() {
-        return null_mut();
-    }
-    if NyNodeGraph_Update(cp, ng.cast()) == -1 {
-        py::Py_DECREF(cp.cast());
-        return null_mut();
-    }
-    cp
-}
-
-pub unsafe extern "C" fn NyNodeGraph_Invert(ng: *mut NyNodeGraphObject) -> c_int {
-    for e in edges_mut(ng) {
-        std::mem::swap(&mut e.src, &mut e.tgt);
-    }
-    (*ng).is_sorted = 0;
-    0
-}
-
-pub unsafe extern "C" fn NyNodeGraph_Inverted(ng: *mut NyNodeGraphObject) -> *mut NyNodeGraphObject {
-    let ob = NyNodeGraph_Copy(ng);
-    if ob.is_null() {
-        return null_mut();
-    }
-    if NyNodeGraph_Invert(ob) == -1 {
-        py::Py_DECREF(ob.cast());
-        return null_mut();
-    }
-    ob
-}
-
-/// Exchange the contents of two graphs with the same behaviour.
-pub unsafe extern "C" fn NyNodeGraph_Swap(a: *mut NyNodeGraphObject, b: *mut NyNodeGraphObject) -> c_int {
-    let (a, b) = (&mut *a, &mut *b);
-    if a.is_mapping != b.is_mapping || a.is_preserving_duplicates != b.is_preserving_duplicates {
-        py::PyErr_SetString(py::PyExc_ValueError, c"swap: nodegraphs have different behavior".as_ptr());
-        return -1;
-    }
-    std::mem::swap(&mut a._hiding_tag_, &mut b._hiding_tag_);
-    std::mem::swap(&mut a.edges, &mut b.edges);
-    std::mem::swap(&mut a.used_size, &mut b.used_size);
-    std::mem::swap(&mut a.allo_size, &mut b.allo_size);
-    std::mem::swap(&mut a.is_sorted, &mut b.is_sorted);
-    0
-}
-
-unsafe extern "C" fn ng_update_visit(obj: *mut PyObject, ng: *mut NyNodeGraphObject) -> c_int {
-    if py::PyTuple_Check(obj) == 0 || py::PyTuple_GET_SIZE(obj) != 2 {
-        py::PyErr_SetString(py::PyExc_TypeError, c"update: right argument must be sequence of 2-tuples".as_ptr());
-        return -1;
-    }
-    if NyNodeGraph_AddEdge(ng, py::PyTuple_GET_ITEM(obj, 0), py::PyTuple_GET_ITEM(obj, 1)) == -1 {
-        -1
-    } else {
-        0
-    }
-}
-
-/// Add the edges of `u`, an iterable of (src, tgt) pairs (e.g. a NodeGraph).
-pub unsafe extern "C" fn NyNodeGraph_Update(a: *mut NyNodeGraphObject, u: *mut PyObject) -> c_int {
-    let mat = iterable_materialize_ordered((*a).ms, u);
-    if mat.is_null() {
-        return -1;
-    }
-    let _mat = Owned(mat);
-    iterable_iterate((*a).ms, mat, as_visitproc!(ng_update_visit, NyNodeGraphObject), a.cast())
-}
-
-pub unsafe extern "C" fn NyNodeGraph_New(ms: *mut HeapycState) -> *mut NyNodeGraphObject {
-    NyNodeGraph_SubtypeNew((*ms).NodeGraph_Type)
-}
-
-// ---- heapdef hooks: how HeapView sizes, traverses and relates NodeGraphs ---
-
-pub unsafe extern "C" fn nodegraph_size(obj: *mut PyObject) -> usize {
-    let mut z = (*py::Py_TYPE(obj)).tp_basicsize as usize
-        + (*obj.cast::<NyNodeGraphObject>()).allo_size as usize * size_of::<NyNodeGraphEdge>();
-    if py::PyObject_IS_GC(obj) != 0 {
-        z += size_of::<PyGC_Head>();
-    }
-    z
-}
-
-pub unsafe extern "C" fn nodegraph_traverse(t: *mut NyHeapTraverse) -> c_int {
-    let t = &*t;
-    let ng = t.obj.cast::<NyNodeGraphObject>();
-    if t._hiding_tag_ != (*ng)._hiding_tag_ {
-        let trav = (*py::Py_TYPE(t.obj)).tp_traverse.expect("NodeGraph without tp_traverse");
-        return trav(t.obj, visitproc_of(t.visit), t.arg);
-    }
-    0
-}
-
-pub unsafe extern "C" fn nodegraph_relate(r: *mut NyHeapRelate) -> c_int {
-    let rr = &*r;
-    let visit = rr.visit.expect("NULL relate visit");
-    for (i, e) in edges_mut(rr.src.cast()).iter().enumerate() {
-        if rr.tgt == e.src && visit(NYHR_INTERATTR, py_str(&format!("edges[{i}].src")), r) != 0 {
-            return 0;
-        }
-        if rr.tgt == e.tgt && visit(NYHR_INTERATTR, py_str(&format!("edges[{i}].tgt")), r) != 0 {
-            return 0;
-        }
-    }
-    0
-}
-
-// ---- mapping protocol -----------------------------------------------------
-
-/// mp_length: number of edges (after removing duplicates).
-pub unsafe extern "C" fn ng_length(ng: *mut PyObject) -> isize {
-    ng_maybesortetc(ng.cast());
-    (*ng.cast::<NyNodeGraphObject>()).used_size
-}
-
-/// mp_subscript: the target (mapping) or tuple of targets of `obj`.
-pub unsafe extern "C" fn ng_subscript(ng: *mut NyNodeGraphObject, obj: *mut PyObject) -> *mut PyObject {
-    ffi_guard(|| unsafe {
-        ng_maybesortetc(ng);
-        let Some(edges) = region(ng, obj) else { return null_mut() };
-        if (*ng).is_mapping != 0 {
-            return match edges {
-                [] => {
-                    py::PyErr_SetObject(py::PyExc_KeyError, obj);
-                    null_mut()
-                }
-                [e] => py::Py_NewRef(e.tgt),
-                _ => {
-                    py::PyErr_SetString(py::PyExc_ValueError, c"Ambiguos mapping".as_ptr());
-                    null_mut()
-                }
-            };
-        }
-        let ret = py::PyTuple_New(edges.len() as isize);
-        if ret.is_null() {
-            return null_mut();
-        }
-        for (i, e) in edges.iter().enumerate() {
-            py::PyTuple_SET_ITEM(ret, i as isize, py::Py_NewRef(e.tgt));
-        }
-        ret
-    })
-}
-
-/// mp_ass_subscript: replace the target(s) of `v` without changing the
-/// number of edges.
-pub unsafe extern "C" fn ng_ass_sub(ng: *mut NyNodeGraphObject, v: *mut PyObject, w: *mut PyObject) -> c_int {
-    ffi_guard(|| unsafe {
-        if w.is_null() {
-            py::PyErr_SetString(py::PyExc_NotImplementedError, c"Item deletion is not implemented for nodegraphs.".as_ptr());
-            return -1;
-        }
-        const CANT_RESIZE: &std::ffi::CStr = c"ng_ass_sub: can not change number of edges (wants to always be fast);\nconsider using .add_edge() etc. instead.";
-        ng_maybesortetc(ng);
-        let mut lo: *mut NyNodeGraphEdge = null_mut();
-        let mut hi: *mut NyNodeGraphEdge = null_mut();
-        if NyNodeGraph_Region(ng, v, &mut lo, &mut hi) == -1 {
-            return -1;
-        }
-        let n = if lo.is_null() { 0 } else { hi.offset_from(lo) as usize };
-        let edges: &mut [NyNodeGraphEdge] = if n == 0 { &mut [] } else { std::slice::from_raw_parts_mut(lo, n) };
-        // Old targets are released only after the graph is consistent again.
-        let mut garbage: Vec<*mut PyObject> = Vec::with_capacity(n);
-        let r = if (*ng).is_mapping != 0 {
-            if n != 1 {
-                py::PyErr_SetString(py::PyExc_ValueError, CANT_RESIZE.as_ptr());
-                -1
-            } else {
-                garbage.push(std::mem::replace(&mut edges[0].tgt, py::Py_NewRef(w)));
-                0
-            }
-        } else if py::PyTuple_Check(w) == 0 {
-            py::PyErr_SetString(py::PyExc_TypeError, c"ng_ass_sub: value to assign must be a tuple".as_ptr());
-            -1
-        } else if py::PyTuple_GET_SIZE(w) as usize != n {
-            py::PyErr_SetString(py::PyExc_ValueError, CANT_RESIZE.as_ptr());
-            -1
-        } else {
-            for (i, e) in edges.iter_mut().enumerate() {
-                garbage.push(std::mem::replace(&mut e.tgt, py::Py_NewRef(py::PyTuple_GET_ITEM(w, i as isize))));
-            }
-            0
-        };
-        for g in garbage {
-            py::Py_XDECREF(g);
-        }
-        r
-    })
 }

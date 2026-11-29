@@ -61,21 +61,6 @@ pub(crate) const hv_limitframe_doc: &CStr = c"HV.limitframe : frame | None\n\nTh
 pub(crate) const hv_update_dictowners_doc: &CStr = c"HV.update_dictowners(owners:NodeGraph)\n\nUpdate owners with ownership edges.\n\nThe dict owners graph will be updated with an edge from each dict\nobject in the heap, to either its owner or to None.";
 pub(crate) const hv_update_referrers_doc: &CStr = c"HV.update_referrers(X:NodeGraph, Y:NodeSet)\n\nUpdate referrer graph X for Y.\n\nThe visible heap defined by HV will be traversed from the root of HV\nso that the edges of every path from the root to nodes in Y will be\nrepresented, inverted, in X.";
 pub(crate) const hv_update_referrers_completely_doc: &CStr = c"HV.update_referrers_completely(X:nodegraph)\n\nUpdate referrer graph X 'completely'.\n\n[Experimental algorithm that updates X with the referrers to all\nobjects in the heap (of visible nodes as defined in HV). It is not\nnormally used.]";
-pub(crate) const ng_add_edge_doc: &CStr = c"NG.add_edge(source, target)\n\nAdd to NG, an edge from source to target.";
-pub(crate) const ng_add_edges_n1_doc: &CStr = c"NG.add_edges_n1(srcs:iterable, tgt)\n\nAdd to NG, for each src in srcs, an edge from src to tgt.";
-pub(crate) const ng_as_flat_list_doc: &CStr = c"NG.as_flat_list() -> list\n\nReturn the edges of NG in the form [src0, tgt0, src1, tgt1 ...].";
-pub(crate) const ng_clear_doc: &CStr = c"NG.clear()\n\nRemove all items from NG.";
-pub(crate) const ng_copy_doc: &CStr = c"NG.copy() -> NodeGraph\n\nReturn a copy of NG.";
-pub(crate) const ng_domain_covers_doc: &CStr = c"NG.domain_covers(X:iterable) -> bool\n\nReturn True if each node in X is the source of some edge in NG, False otherwise.";
-pub(crate) const ng_domain_restricted_doc: &CStr = c"NG.domain_restricted(X:iterable) -> NodeGraph\n\nReturn a new NodeGraph, containing those edges in NG that have source in X.";
-pub(crate) const ng_get_domain_doc: &CStr = c"NG.get_domain() -> NodeSet\n\nReturn the set of nodes that are the source of some edge in NG.";
-pub(crate) const ng_get_range_doc: &CStr = c"NG.get_range() -> NodeSet\n\nReturn the set of nodes that are the target of some edge in NG.";
-pub(crate) const ng_invert_doc: &CStr = c"NG.invert()\n\nInvert the edges of NG.";
-pub(crate) const ng_inverted_doc: &CStr = c"NG.inverted() -> NodeGraph\n\nReturn a copy of NG with the edges inverted.";
-pub(crate) const ng_relimg_doc: &CStr = c"NG.relimg(X:iterable) -> NodeSet\n\nReturn the relational image of NG wrt X. That is, the set of nodes\nthat are the target of some edge that have its source in X.";
-pub(crate) const ng_update_doc: &CStr = c"NG.update(X:iterable)\n\nUpdate NG with the edges from X,\nspecified as pairs of the form (source, target).";
-pub(crate) const ng_updated_doc: &CStr = c"NG.updated(X:iterable) -> NodeGraph\n\nReturn a copy of NG updated with the edges from X,\nspecified as pairs of the form (source, target).";
-pub(crate) const ng_doc: &CStr = c"NodeGraph([iterable [,is_mapping]])\n\nConstruct a new NodeGraph object. The arguments are:\n\n    iterable         An iterable object that will be used to\n                     initialize the new nodegraph. It should yield a\n                     sequence of edges of the form (source, target).\n\n    is_mapping       A boolean which, if True, will cause the nodegraph\n                     to be treated like a 'mapping'. It will then, for the\n                     purpose of indexing, be expected to contain a single\n                     target for each source node.\n\nA NodeGraph object contains pairs of nodes (edges) and can be indexed\non the first node of the pair (the source of an edge) to find all\nsecond nodes of such pairs (the targets of those edges).\n\nNodeGraph objects are used internally in the heapy system, for example\nto record dict ownership and shortest-path graphs.\n\nThey may be used generally for mapping and dict-like purposes, but\ndiffer in the following:\n\no The mapping is based on object identity - no equality or hashing is\n  assumed, so any object can be used as a key. Only the address is used.\n  To distinguish this usage from that of ordinary dicts and sets, such\n  objects are called 'nodes'.\n\no There may be any number of targets associated with each source.\n\no Performance characteristics differ from dicts, in somewhat subtle ways.\n";
 pub(crate) const cli_doc: &CStr = c"This is the type of objects created by the hv_cli_* factory methods of\nHeapView objects. See HeapView.__doc__ and the factory methods for the\ndifferent kinds of classifiers that are supported.\n";
 pub(crate) const cli_classify_doc: &CStr = c"C.classify(object) -> object\n\nReturn the kind of an object.\n\nThe object is classified by C, to get its kind which is then returned.";
 pub(crate) const cli_partition_doc: &CStr = c"C.partition(X:iterable) -> dict\n\nReturn a partition of a set of objects.\n\nEach object in X is classified by C to get its kind. The partition\nreturned is a mapping from each different kind to a list containing\nthe objects of that kind.";
@@ -152,64 +137,6 @@ pub(crate) static mut hv_slots: [py::PyType_Slot; 12] = [
     slot(ffi::Py_tp_getset as c_int, (&raw mut hv_getset) as *mut c_void),
     slot(ffi::Py_tp_alloc as c_int, py::PyType_GenericAlloc as *mut c_void),
     slot(ffi::Py_tp_new as c_int, crate::hv::hv_new as *mut c_void),
-    slot(ffi::Py_tp_free as c_int, py::PyObject_GC_Del as *mut c_void),
-    slot(0, null_mut()),
-];
-
-pub(crate) static mut ngiter_slots: [py::PyType_Slot; 7] = [
-    slot(ffi::Py_tp_dealloc as c_int, crate::nodegraph::ngiter_dealloc as *mut c_void),
-    slot(ffi::Py_tp_getattro as c_int, py::PyObject_GenericGetAttr as *mut c_void),
-    slot(ffi::Py_tp_traverse as c_int, crate::nodegraph::ngiter_traverse as *mut c_void),
-    slot(ffi::Py_tp_clear as c_int, crate::nodegraph::ngiter_clear as *mut c_void),
-    slot(ffi::Py_tp_iter as c_int, py::PyObject_SelfIter as *mut c_void),
-    slot(ffi::Py_tp_iternext as c_int, crate::nodegraph::ngiter_iternext as *mut c_void),
-    slot(0, null_mut()),
-];
-
-pub(crate) static mut ng_methods: [py::PyMethodDef; 15] = [
-    method(c"add_edge", fnptr!(crate::nodegraph::ng_add_edge), (ffi::METH_VARARGS as c_int), ng_add_edge_doc.as_ptr()),
-    method(c"add_edges_n1", fnptr!(crate::nodegraph::ng_add_edges_n1), (ffi::METH_VARARGS as c_int), ng_add_edges_n1_doc.as_ptr()),
-    method(c"as_flat_list", fnptr!(crate::nodegraph::ng_as_flat_list), (ffi::METH_NOARGS as c_int), ng_as_flat_list_doc.as_ptr()),
-    method(c"clear", fnptr!(crate::nodegraph::ng_clear_method), (ffi::METH_NOARGS as c_int), ng_clear_doc.as_ptr()),
-    method(c"copy", fnptr!(crate::nodegraph::ng_copy), (ffi::METH_NOARGS as c_int), ng_copy_doc.as_ptr()),
-    method(c"domain_covers", fnptr!(crate::nodegraph::ng_domain_covers), (ffi::METH_O as c_int), ng_domain_covers_doc.as_ptr()),
-    method(c"domain_restricted", fnptr!(crate::nodegraph::ng_domain_restricted), (ffi::METH_O as c_int), ng_domain_restricted_doc.as_ptr()),
-    method(c"get_domain", fnptr!(crate::nodegraph::ng_get_domain), (ffi::METH_NOARGS as c_int), ng_get_domain_doc.as_ptr()),
-    method(c"get_range", fnptr!(crate::nodegraph::ng_get_range), (ffi::METH_NOARGS as c_int), ng_get_range_doc.as_ptr()),
-    method(c"invert", fnptr!(crate::nodegraph::ng_invert), (ffi::METH_NOARGS as c_int), ng_invert_doc.as_ptr()),
-    method(c"inverted", fnptr!(crate::nodegraph::ng_inverted), (ffi::METH_NOARGS as c_int), ng_inverted_doc.as_ptr()),
-    method(c"relimg", fnptr!(crate::nodegraph::ng_relimg), (ffi::METH_O as c_int), ng_relimg_doc.as_ptr()),
-    method(c"update", fnptr!(crate::nodegraph::ng_update), (ffi::METH_O as c_int), ng_update_doc.as_ptr()),
-    method(c"updated", fnptr!(crate::nodegraph::ng_updated), (ffi::METH_O as c_int), ng_updated_doc.as_ptr()),
-    method_end(),
-];
-
-pub(crate) static mut ng_getset: [py::PyGetSetDef; 1] = [
-    getset_end(),
-];
-
-pub(crate) static mut ng_members: [py::PyMemberDef; 4] = [
-    member(c"_hiding_tag_", (ffi::Py_T_OBJECT_EX as c_int), offset_of!(ffi::NyNodeGraphObject, _hiding_tag_) as isize, 0, c"The hiding tag: if it is the the same object as the hiding tag\nof a HeapView object, the nodegraph will be hidden from that view.".as_ptr()),
-    member(c"is_mapping", (ffi::Py_T_UBYTE as c_int), offset_of!(ffi::NyNodeGraphObject, is_mapping) as isize, (ffi::Py_READONLY as c_int), c"NG.is_mapping : boolean kind, read only\n\nTrue if NG is a 'mapping'. Then, only one edge is allowed for each\nsource; indexing returns the actual target object instead of a tuple\nof targets.".as_ptr()),
-    member(c"is_sorted", (ffi::Py_T_UBYTE as c_int), offset_of!(ffi::NyNodeGraphObject, is_sorted) as isize, (ffi::Py_READONLY as c_int), c"NG.is_sorted : boolean kind, read only\n\nTrue if NG is sorted. It will become unsorted after any update. It\nwill need to be sorted to make it possible to find edges\n(implementation uses binary search). Any indexing operation will\nautomatically sort it if it was not already sorted.  The flag is\ncurrently used from Python to see if the nodegraph has been used at\nleast once after update, so that it will not be cleared too early.".as_ptr()),
-    member_end(),
-];
-
-pub(crate) static mut ng_slots: [py::PyType_Slot; 16] = [
-    slot(ffi::Py_tp_dealloc as c_int, crate::nodegraph::ng_dealloc as *mut c_void),
-    slot(ffi::Py_mp_length as c_int, crate::nodegraph::ng_length as *mut c_void),
-    slot(ffi::Py_mp_subscript as c_int, crate::nodegraph::ng_subscript as *mut c_void),
-    slot(ffi::Py_mp_ass_subscript as c_int, crate::nodegraph::ng_ass_sub as *mut c_void),
-    slot(ffi::Py_tp_getattro as c_int, py::PyObject_GenericGetAttr as *mut c_void),
-    slot(ffi::Py_tp_doc as c_int, ng_doc.as_ptr() as *mut c_void),
-    slot(ffi::Py_tp_traverse as c_int, crate::nodegraph::ng_gc_traverse as *mut c_void),
-    slot(ffi::Py_tp_clear as c_int, crate::nodegraph::ng_gc_clear as *mut c_void),
-    slot(ffi::Py_tp_iter as c_int, crate::nodegraph::ng_iter as *mut c_void),
-    slot(ffi::Py_tp_methods as c_int, (&raw mut ng_methods) as *mut c_void),
-    slot(ffi::Py_tp_members as c_int, (&raw mut ng_members) as *mut c_void),
-    slot(ffi::Py_tp_getset as c_int, (&raw mut ng_getset) as *mut c_void),
-    slot(ffi::Py_tp_alloc as c_int, py::PyType_GenericAlloc as *mut c_void),
-    slot(ffi::Py_tp_new as c_int, crate::nodegraph::ng_new as *mut c_void),
     slot(ffi::Py_tp_free as c_int, py::PyObject_GC_Del as *mut c_void),
     slot(0, null_mut()),
 ];
@@ -310,10 +237,6 @@ pub(crate) static mut rootstate_slots: [py::PyType_Slot; 9] = [
 ];
 
 pub(crate) static mut NyHeapView_Spec: py::PyType_Spec = spec(c"guppy.heapy.heapyc.HeapView", size_of::<ffi::NyHeapViewObject>(), 0, (ffi::Py_TPFLAGS_DEFAULT as c_uint) | (ffi::Py_TPFLAGS_IMMUTABLETYPE as c_uint) | (ffi::Py_TPFLAGS_HAVE_GC as c_uint) | (ffi::Py_TPFLAGS_BASETYPE as c_uint), (&raw mut hv_slots).cast());
-
-pub(crate) static mut NyNodeGraphIter_Spec: py::PyType_Spec = spec(c"guppy.heapy.heapyc.nodegraph-iterator", size_of::<crate::nodegraph::NyNodeGraphIterObject>(), 0, (ffi::Py_TPFLAGS_DEFAULT as c_uint) | (ffi::Py_TPFLAGS_IMMUTABLETYPE as c_uint) | (ffi::Py_TPFLAGS_HAVE_GC as c_uint) | (ffi::Py_TPFLAGS_DISALLOW_INSTANTIATION as c_uint), (&raw mut ngiter_slots).cast());
-
-pub(crate) static mut NyNodeGraph_Spec: py::PyType_Spec = spec(c"guppy.heapy.heapyc.NodeGraph", size_of::<ffi::NyNodeGraphObject>(), 0, (ffi::Py_TPFLAGS_DEFAULT as c_uint) | (ffi::Py_TPFLAGS_IMMUTABLETYPE as c_uint) | (ffi::Py_TPFLAGS_HAVE_GC as c_uint) | (ffi::Py_TPFLAGS_BASETYPE as c_uint), (&raw mut ng_slots).cast());
 
 pub(crate) static mut NyObjectClassifier_Spec: py::PyType_Spec = spec(c"guppy.heapy.heapyc.ObjectClassifier", size_of::<ffi::NyObjectClassifierObject>(), 0, (ffi::Py_TPFLAGS_DEFAULT as c_uint) | (ffi::Py_TPFLAGS_IMMUTABLETYPE as c_uint) | (ffi::Py_TPFLAGS_HAVE_GC as c_uint) | (ffi::Py_TPFLAGS_DISALLOW_INSTANTIATION as c_uint), (&raw mut cli_slots).cast());
 

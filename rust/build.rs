@@ -17,7 +17,7 @@ fn python_info() -> (String, u64) {
         .or_else(|_| env::var("PYTHON_SYS_EXECUTABLE"))
         .unwrap_or_else(|_| "python3".to_string());
     let out = Command::new(&python)
-        .args(["-c", "import sys, sysconfig; print(sysconfig.get_paths()['include']); print(sys.hexversion)"])
+        .args(["-c", "import sys, sysconfig; print(sysconfig.get_paths()['include']); print(sys.hexversion); print(sysconfig.get_config_var('Py_GIL_DISABLED') or 0)"])
         .output()
         .unwrap_or_else(|e| panic!("could not run {python}: {e}"));
     assert!(out.status.success(), "{python} failed to report its include dir");
@@ -25,6 +25,8 @@ fn python_info() -> (String, u64) {
     let mut lines = text.lines();
     let inc = lines.next().unwrap().trim().to_string();
     let hex = lines.next().unwrap().trim().parse().unwrap();
+    let gil_disabled = lines.next().unwrap().trim() != "0";
+    assert!(!gil_disabled, "heapyc supports only the GIL build of CPython");
     (inc, hex)
 }
 

@@ -8,6 +8,7 @@
 #![feature(thread_local)]
 
 pub mod ffi;
+mod gil;
 mod guard;
 #[macro_use]
 mod macros;
@@ -16,6 +17,7 @@ mod macros;
 mod util;
 mod iterate;
 mod sets;
+mod visit;
 mod stw;
 mod xt;
 mod internals;

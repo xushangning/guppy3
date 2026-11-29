@@ -22,6 +22,12 @@ impl ErrorReturn for c_int {
     }
 }
 
+impl ErrorReturn for usize {
+    fn error_return() -> Self {
+        usize::MAX
+    }
+}
+
 impl ErrorReturn for isize {
     fn error_return() -> Self {
         -1

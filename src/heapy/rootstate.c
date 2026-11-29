@@ -705,7 +705,25 @@ rootstate_getattr_unlocked(PyObject *obj, PyObject *name)
     return NULL;
 }
 
-/* rootstate_getattr: ported to Rust (rust/src/rootstate.rs) */
+/* rootstate_getattr: ported to Rust (rust/src/rootstate.rs). While NY_RUST_rootstate_getattr is defined
+   (PORTED in rust/build.rs) this C version is compiled as rootstate_getattr_c. */
+#ifdef NY_RUST_rootstate_getattr
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(rootstate_getattr)(PyObject *obj, PyObject *name)
+{
+    PyObject *ret;
+    NY_STOP_WORLD();
+    HEAD_LOCK(&_PyRuntime);
+    ret = rootstate_getattr_unlocked(obj, name);
+    HEAD_UNLOCK(&_PyRuntime);
+    NY_START_WORLD();
+    return ret;
+}
+#undef NY_C_NAME
 
 static PyObject *
 rootstate_new(PyTypeObject *subtype, PyObject *args, PyObject *kwds)

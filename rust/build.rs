@@ -36,6 +36,34 @@ const C_SOURCES: &[&str] = &[
     "xmemstats.c",
 ];
 
+/// Functions implemented in Rust. For each one, Rust exports the C symbol
+/// and the C definition (kept for comparison) is compiled as `<name>_c`.
+/// Remove a name to switch that function back to its C version.
+const PORTED: &[&str] = &[
+    // tier 0
+    "hv_new",
+    "hv_register__hiding_tag__type",
+    "hv_register_hidden_exact_type",
+    "xt_he_traverse",
+    "xt_no_traverse",
+    "rootstate_getattr",
+    "hv_cli_none",
+    // tier 1
+    "hv_heap",
+    "hv_indisize_sum",
+    "hv_relate",
+    "hv_relimg",
+    "hv_get_limitframe",
+    "hv_set_limitframe",
+    "hv_update_referrers",
+    "ng_new",
+    "ng_get_domain",
+    "ng_get_range",
+    "ng_relimg",
+    "ng_domain_covers",
+    "ng_clear_method",
+];
+
 fn python_include_dir() -> String {
     let python = env::var("PYO3_PYTHON")
         .or_else(|_| env::var("PYTHON_SYS_EXECUTABLE"))
@@ -93,6 +121,9 @@ fn main() {
         .include(&manifest)
         .flag("-UNDEBUG")
         .warnings(false);
+    for name in PORTED {
+        build.define(&format!("NY_RUST_{name}"), None);
+    }
     for src in C_SOURCES {
         build.file(heapy.join(src));
     }
@@ -113,4 +144,11 @@ fn main() {
         println!("cargo:rerun-if-changed={}", manifest.join(dir).display());
     }
     println!("cargo:rerun-if-env-changed=PYO3_PYTHON");
+
+    // Rust side of PORTED: `#[cfg_attr(ported = "<name>", no_mangle)]`.
+    let values: Vec<String> = PORTED.iter().map(|n| format!("\"{n}\"")).collect();
+    println!("cargo:rustc-check-cfg=cfg(ported, values({}))", values.join(", "));
+    for name in PORTED {
+        println!("cargo:rustc-cfg=ported=\"{name}\"");
+    }
 }

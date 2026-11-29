@@ -425,7 +425,20 @@ PyDoc_STRVAR(ng_clear_doc,
 Remove all items from NG."
 );
 
-/* ng_clear_method: ported to Rust (rust/src/nodegraph.rs) */
+/* ng_clear_method: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_clear_method is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_clear_method_c. */
+#ifdef NY_RUST_ng_clear_method
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_clear_method)(NyNodeGraphObject *ng, PyObject *arg_notused)
+{
+    NyNodeGraph_Clear(ng);
+    Py_RETURN_NONE;
+}
+#undef NY_C_NAME
 
 NyNodeGraphObject *
 NyNodeGraph_SubtypeNew(PyTypeObject *type)
@@ -492,7 +505,19 @@ typedef struct {
     int ret;
 } DCTravArg;
 
-/* ng_dc_trav: ported to Rust (rust/src/nodegraph.rs) */
+static int
+ng_dc_trav(PyObject *obj, DCTravArg *ta)
+{
+    NyNodeGraphEdge *lo, *hi;
+    if (NyNodeGraph_Region(ta->ng, obj, &lo, &hi) == -1) {
+        return -1;
+    }
+    if (lo == hi) {
+        ta->ret = 0;
+        return 1;
+    }
+    return 0;
+}
 
 
 PyDoc_STRVAR(ng_domain_covers_doc,
@@ -501,7 +526,35 @@ PyDoc_STRVAR(ng_domain_covers_doc,
 Return True if each node in X is the source of some edge in NG, False otherwise."
 );
 
-/* ng_domain_covers: ported to Rust (rust/src/nodegraph.rs) */
+/* ng_domain_covers: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_domain_covers is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_domain_covers_c. */
+#ifdef NY_RUST_ng_domain_covers
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_domain_covers)(NyNodeGraphObject *ng, PyObject *X)
+{
+    DCTravArg ta;
+    PyObject *result = NULL, *mat;
+    mat = iterable_materialize_ordered(ng->ms, X);
+    if (!mat)
+        return NULL;
+    ta.ng = ng;
+    ta.ret = 1;
+
+    Ny_BEGIN_CRITICAL_SECTION(ng);
+    if (iterable_iterate(ng->ms, mat, (visitproc)ng_dc_trav, &ta) == -1)
+        goto out;
+
+    result = Py_NewRef(ta.ret ? Py_True : Py_False);
+out:
+    Ny_END_CRITICAL_SECTION();
+    Py_CLEAR(mat);
+    return result;
+}
+#undef NY_C_NAME
 
 
 typedef struct {
@@ -560,7 +613,34 @@ PyDoc_STRVAR(ng_get_domain_doc,
 Return the set of nodes that are the source of some edge in NG."
 );
 
-/* ng_get_domain: ported to Rust (rust/src/nodegraph.rs) */
+/* ng_get_domain: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_get_domain is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_get_domain_c. */
+#ifdef NY_RUST_ng_get_domain
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_get_domain)(NyNodeGraphObject *ng, void *closure)
+{
+    NyNodeSetObject *ns;
+    Py_ssize_t i;
+
+    Ny_BEGIN_CRITICAL_SECTION(ng);
+    ns = NyMutNodeSet_NewHiding(ng->ms->nodeset_exports->ms, ng->_hiding_tag_);
+    if (!ns)
+        goto out;
+    for (i = 0; i < ng->used_size; i++) {
+        if (NyNodeSet_setobj(ns, ng->edges[i].src) == -1) {
+            Py_CLEAR(ns);
+            goto out;
+        }
+    }
+out:
+    Ny_END_CRITICAL_SECTION();
+    return (PyObject *)ns;
+}
+#undef NY_C_NAME
 
 PyDoc_STRVAR(ng_get_range_doc,
 "NG.get_range() -> NodeSet\n\
@@ -568,7 +648,34 @@ PyDoc_STRVAR(ng_get_range_doc,
 Return the set of nodes that are the target of some edge in NG."
 );
 
-/* ng_get_range: ported to Rust (rust/src/nodegraph.rs) */
+/* ng_get_range: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_get_range is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_get_range_c. */
+#ifdef NY_RUST_ng_get_range
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_get_range)(NyNodeGraphObject *ng, void *closure)
+{
+    NyNodeSetObject *ns;
+    Py_ssize_t i;
+
+    Ny_BEGIN_CRITICAL_SECTION(ng);
+    ns = NyMutNodeSet_NewHiding(ng->ms->nodeset_exports->ms, ng->_hiding_tag_);
+    if (!ns)
+        goto out;
+    for (i = 0; i < ng->used_size; i++) {
+        if (NyNodeSet_setobj(ns, ng->edges[i].tgt) == -1) {
+            Py_CLEAR(ns);
+            goto out;
+        }
+    }
+out:
+    Ny_END_CRITICAL_SECTION();
+    return (PyObject *)ns;
+}
+#undef NY_C_NAME
 
 int
 NyNodeGraph_Invert(NyNodeGraphObject *ng) {
@@ -681,7 +788,19 @@ typedef struct {
     NyNodeSetObject *hs;
 } RITravArg;
 
-/* ng_relimg_trav: ported to Rust (rust/src/nodegraph.rs) */
+static int
+ng_relimg_trav(PyObject *obj, RITravArg *ta)
+{
+    NyNodeGraphEdge *lo, *hi, *cur;
+    if (NyNodeGraph_Region(ta->ng, obj, &lo, &hi) == -1) {
+        return -1;
+    }
+    for (cur = lo; cur < hi; cur++) {
+        if (NyNodeSet_setobj(ta->hs, cur->tgt) == -1)
+            return -1;
+    }
+    return 0;
+}
 
 PyDoc_STRVAR(ng_relimg_doc,
 "NG.relimg(X:iterable) -> NodeSet\n\
@@ -690,7 +809,41 @@ Return the relational image of NG wrt X. That is, the set of nodes\n\
 that are the target of some edge that have its source in X."
 );
 
-/* ng_relimg: ported to Rust (rust/src/nodegraph.rs) */
+/* ng_relimg: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_relimg is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_relimg_c. */
+#ifdef NY_RUST_ng_relimg
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+NyNodeSetObject *
+NY_C_NAME(ng_relimg)(NyNodeGraphObject *ng, PyObject *S)
+{
+    RITravArg ta;
+    PyObject *mat;
+    mat = iterable_materialize_ordered(ng->ms, S);
+    if (!mat)
+        return NULL;
+    ta.ng = ng;
+    ta.hs = NULL;
+
+    Ny_BEGIN_CRITICAL_SECTION(ng);
+    ta.hs = NyMutNodeSet_NewHiding(ng->ms->nodeset_exports->ms, ng->_hiding_tag_);
+    if (!ta.hs)
+        goto out;
+    ng_maybesortetc(ng);
+    if (iterable_iterate(ng->ms, mat, (visitproc)ng_relimg_trav, &ta) == -1)
+        goto err;
+    goto out;
+
+err:
+    Py_CLEAR(ta.hs);
+out:
+    Ny_END_CRITICAL_SECTION();
+    Py_CLEAR(mat);
+    return ta.hs;
+}
+#undef NY_C_NAME
 
 int
 NyNodeGraph_Swap(NyNodeGraphObject *a, NyNodeGraphObject *b)
@@ -1047,7 +1200,42 @@ out:
 }
 
 
-/* ng_new: ported to Rust (rust/src/nodegraph.rs) */
+/* ng_new: ported to Rust (rust/src/nodegraph.rs). While NY_RUST_ng_new is defined
+   (PORTED in rust/build.rs) this C version is compiled as ng_new_c. */
+#ifdef NY_RUST_ng_new
+# define NY_C_NAME(name) name##_c
+#else
+# define NY_C_NAME(name) name
+#endif
+PyObject *
+NY_C_NAME(ng_new)(PyTypeObject *type, PyObject *args, PyObject *kwds)
+{
+    PyObject *iterable = 0;
+    PyObject *is_mapping = 0;
+    static char *kwlist[] = {"iterable", "is_mapping", NULL};
+    NyNodeGraphObject *ng;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "|OO:NodeGraph.__new__",
+                                     kwlist,
+                                     &iterable,
+                                     &is_mapping))
+        return NULL;
+    ng = NyNodeGraph_SubtypeNew(type);
+    if (!ng)
+        return NULL;
+    if (is_mapping) {
+        int is_true = PyObject_IsTrue(is_mapping);
+        if (is_true == -1) {
+            Py_CLEAR(ng);
+            return NULL;
+        }
+        if (is_true)
+            ng->is_mapping = 1;
+    }
+    if (iterable && !Py_IsNone(iterable) && NyNodeGraph_Update(ng, iterable) == -1)
+        Py_CLEAR(ng);
+    return (PyObject *)ng;
+}
+#undef NY_C_NAME
 
 
 static PyType_Slot ng_slots[] = {

@@ -32,7 +32,7 @@ static mut HV_CLI_NONE_DEF: NyObjectClassifierDef = NyObjectClassifierDef {
 };
 
 /// `HV.cli_none()`: classifier that classifies every object as None.
-#[no_mangle]
+#[cfg_attr(ported = "hv_cli_none", no_mangle)]
 pub unsafe extern "C" fn hv_cli_none(self_: *mut NyHeapViewObject, _args: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         NyObjectClassifier_New((*self_).ms, self_.cast(), &raw mut HV_CLI_NONE_DEF)

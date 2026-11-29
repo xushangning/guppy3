@@ -30,7 +30,7 @@ impl Drop for Owned {
 }
 
 /// `NodeGraph(iterable=None, is_mapping=False)`: tp_new.
-#[no_mangle]
+#[cfg_attr(ported = "ng_new", no_mangle)]
 pub unsafe extern "C" fn ng_new(type_: *mut PyTypeObject, args: *mut PyObject, kwds: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mut iterable: *mut PyObject = null_mut();
@@ -86,14 +86,14 @@ unsafe fn edge_ends(ng: *mut NyNodeGraphObject, end: fn(&NyNodeGraphEdge) -> *mu
 }
 
 /// Getter `NG.domain`: the set of edge sources.
-#[no_mangle]
+#[cfg_attr(ported = "ng_get_domain", no_mangle)]
 pub unsafe extern "C" fn ng_get_domain(ng: *mut NyNodeGraphObject, _closure: *mut c_void) -> *mut PyObject {
     ffi_guard(|| unsafe { edge_ends(ng, |e| e.src) })
 }
 check_sig!(ng_get_domain: Getter);
 
 /// Getter `NG.range`: the set of edge targets.
-#[no_mangle]
+#[cfg_attr(ported = "ng_get_range", no_mangle)]
 pub unsafe extern "C" fn ng_get_range(ng: *mut NyNodeGraphObject, _closure: *mut c_void) -> *mut PyObject {
     ffi_guard(|| unsafe { edge_ends(ng, |e| e.tgt) })
 }
@@ -127,7 +127,7 @@ unsafe extern "C" fn ng_relimg_trav(obj: *mut PyObject, ta: *mut RITravArg) -> c
 }
 
 /// `NG.relimg(S)`: targets of the edges whose source is in S.
-#[no_mangle]
+#[cfg_attr(ported = "ng_relimg", no_mangle)]
 pub unsafe extern "C" fn ng_relimg(ng: *mut NyNodeGraphObject, s: *mut PyObject) -> *mut NyNodeSetObject {
     ffi_guard(|| unsafe {
         let mat = iterable_materialize_ordered((*ng).ms, s);
@@ -170,7 +170,7 @@ unsafe extern "C" fn ng_dc_trav(obj: *mut PyObject, ta: *mut DCTravArg) -> c_int
 }
 
 /// `NG.domain_covers(X) -> bool`: whether every element of X has an edge.
-#[no_mangle]
+#[cfg_attr(ported = "ng_domain_covers", no_mangle)]
 pub unsafe extern "C" fn ng_domain_covers(ng: *mut NyNodeGraphObject, x: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let mat = iterable_materialize_ordered((*ng).ms, x);
@@ -188,7 +188,7 @@ pub unsafe extern "C" fn ng_domain_covers(ng: *mut NyNodeGraphObject, x: *mut Py
 check_sig!(ng_domain_covers: Method);
 
 /// `NG.clear()`
-#[no_mangle]
+#[cfg_attr(ported = "ng_clear_method", no_mangle)]
 pub unsafe extern "C" fn ng_clear_method(ng: *mut NyNodeGraphObject, _arg: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         NyNodeGraph_Clear(ng);

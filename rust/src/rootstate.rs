@@ -23,7 +23,7 @@ impl Drop for HeadLock {
 }
 
 /// tp_getattro of RootState. (NY_STOP_WORLD is a no-op on the GIL build.)
-#[no_mangle]
+#[cfg_attr(ported = "rootstate_getattr", no_mangle)]
 pub unsafe extern "C" fn rootstate_getattr(obj: *mut PyObject, name: *mut PyObject) -> *mut PyObject {
     ffi_guard(|| unsafe {
         let _lock = HeadLock::acquire();

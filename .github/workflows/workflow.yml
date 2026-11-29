@@ -55,9 +55,12 @@ jobs:
       with:
         python-version: ${{ matrix.python-version }}
 
+    - name: Install libclang (for bindgen)
+      run: sudo apt-get update && sudo apt-get install -y libclang-dev
+
     - name: Install
       if: ${{ !matrix.sdist }}
-      run: pip install setuptools && python3 setup.py build_ext --inplace
+      run: pip install setuptools setuptools-rust && python3 setup.py build_ext --inplace
       env:
         CFLAGS: ${{ matrix.codecov && '--coverage' || ''}} -UNDEBUG
     - name: Install sdist

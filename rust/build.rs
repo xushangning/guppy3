@@ -1,0 +1,115 @@
+//! Build script for the Rust port of heapyc.
+//!
+//! 1. Run bindgen over `wrapper.h` (CPython 3.14 internal headers + guppy's
+//!    own headers) to get Rust declarations of the C structs and functions.
+//!    `wrap_static_fns` turns `static inline` helpers into linkable wrappers.
+//! 2. Compile the C files that have not been ported yet, plus bindgen's
+//!    wrappers, into a static library linked into the extension.
+
+use std::env;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// C files of heapyc that are still compiled. Remove a file from this list
+/// once every function in it has been ported to Rust.
+const C_SOURCES: &[&str] = &[
+    "heapyc.c",
+    "classifier.c",
+    "horizon.c",
+    "hv.c",
+    "hv_cli.c",
+    "hv_cli_and.c",
+    "hv_cli_dictof.c",
+    "hv_cli_findex.c",
+    "hv_cli_id.c",
+    "hv_cli_idset.c",
+    "hv_cli_indisize.c",
+    "hv_cli_prod.c",
+    "hv_cli_rcs.c",
+    "hv_cli_rel.c",
+    "hv_cli_user.c",
+    "impsets.c",
+    "nodegraph.c",
+    "rootstate.c",
+    "stdtypes.c",
+    "worklist.c",
+    "xmemstats.c",
+];
+
+fn python_include_dir() -> String {
+    let python = env::var("PYO3_PYTHON")
+        .or_else(|_| env::var("PYTHON_SYS_EXECUTABLE"))
+        .unwrap_or_else(|_| "python3".to_string());
+    let out = Command::new(&python)
+        .args(["-c", "import sysconfig; print(sysconfig.get_paths()['include'])"])
+        .output()
+        .unwrap_or_else(|e| panic!("could not run {python}: {e}"));
+    assert!(out.status.success(), "{python} failed to report its include dir");
+    String::from_utf8(out.stdout).unwrap().trim().to_string()
+}
+
+fn main() {
+    let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+    let heapy = manifest.join("../src/heapy");
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let inc = python_include_dir();
+    let inc_internal = Path::new(&inc).join("internal");
+
+    // --- bindgen -----------------------------------------------------------
+    let bindings = bindgen::Builder::default()
+        .header(manifest.join("wrapper.h").to_str().unwrap())
+        .clang_arg(format!("-I{inc}"))
+        .clang_arg(format!("-I{}", inc_internal.display()))
+        // guppy's own API
+        .allowlist_type("Ny.*|ExtraType|HeapycState|NyHeap.*")
+        .allowlist_function("Ny.*|hv_.*|ng_.*|cli_.*|xt_.*|rootstate_.*|horizon_.*|rel_.*|nodetuple_.*|hp_.*")
+        .allowlist_var("heapyc_def|xt_error|Ny.*_Spec")
+        // CPython internals heapy reads
+        .allowlist_type("_is|_ts|_PyInterpreterFrame|PyCodeObject|PyFrameObject|_PyRuntimeState|PyGC_Head")
+        .allowlist_var("_PyRuntime")
+        .allowlist_function(
+            "PyStackRef_AsPyObjectBorrow|_PyLocals_GetKind|_PyGC_FINALIZED|_PyType_PreHeaderSize\
+             |_PyObject_GetDictPtr|_PySys_GetSizeOf",
+        )
+        // One set of core CPython object types: take them from pyo3-ffi.
+        .blocklist_type("_object|PyObject|PyVarObject|_typeobject|PyTypeObject|Py_ssize_t|Py_hash_t")
+        .raw_line("#[allow(unused_imports)] use pyo3_ffi::{PyObject, PyVarObject, PyTypeObject, Py_ssize_t, Py_hash_t};")
+        .wrap_static_fns(true)
+        .wrap_static_fns_path(out.join("static_wrappers"))
+        .derive_default(false)
+        .layout_tests(true)
+        .generate()
+        .expect("bindgen failed on rust/wrapper.h");
+    bindings
+        .write_to_file(out.join("bindings.rs"))
+        .expect("could not write bindings.rs");
+
+    // --- C sources ----------------------------------------------------------
+    let mut build = cc::Build::new();
+    build
+        .include(&inc)
+        .include(&inc_internal)
+        .include(&manifest)
+        .flag("-UNDEBUG")
+        .warnings(false);
+    for src in C_SOURCES {
+        build.file(heapy.join(src));
+    }
+    build.compile("heapyc_c");
+
+    // bindgen's wrappers for CPython's static inline functions. The generated
+    // file includes wrapper.h itself.
+    cc::Build::new()
+        .include(&inc)
+        .include(&inc_internal)
+        .include(&manifest)
+        .flag("-UNDEBUG")
+        .warnings(false)
+        .file(out.join("static_wrappers.c"))
+        .compile("heapyc_static_wrappers");
+
+    for dir in ["../src/heapy", "../src/include", "../src/sets", "wrapper.h"] {
+        println!("cargo:rerun-if-changed={}", manifest.join(dir).display());
+    }
+    println!("cargo:rerun-if-env-changed=PYO3_PYTHON");
+}

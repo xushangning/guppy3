@@ -1,0 +1,24 @@
+[package]
+name = "heapyc"
+version = "0.1.0"
+edition = "2021"
+description = "Rust port of guppy3's guppy.heapy.heapyc extension (CPython 3.14, GIL build)"
+license = "MIT"
+publish = false
+build = "build.rs"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+pyo3-ffi = { version = "0.27", features = ["extension-module"] }
+
+[build-dependencies]
+bindgen = "0.72"
+cc = "1"
+
+# Keep assertions on in every build, like the C build's -UNDEBUG.
+[profile.release]
+debug-assertions = true
+overflow-checks = true

@@ -1,0 +1,20 @@
+//! Rust port of `guppy.heapy.heapyc`, done top-down: Python-visible entry
+//! points are moved here first, the C they call follows in later steps.
+//! Functions keep their C names and signatures (`#[no_mangle] extern "C"`),
+//! so the C that is not yet ported links to them unchanged.
+
+pub mod ffi;
+mod guard;
+#[macro_use]
+mod macros;
+
+extern "C" {
+    /// The module init still lives in C (src/heapy/heapyc.c).
+    fn PyInit_heapyc_c() -> *mut pyo3_ffi::PyObject;
+}
+
+/// Defined in Rust because a cdylib exports only Rust symbols.
+#[no_mangle]
+pub unsafe extern "C" fn PyInit_heapyc() -> *mut pyo3_ffi::PyObject {
+    PyInit_heapyc_c()
+}

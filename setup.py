@@ -3,6 +3,7 @@ import re
 import sys
 import sysconfig
 from setuptools import setup, Extension
+from setuptools_rust import Binding, RustExtension
 from distutils.command.install import INSTALL_SCHEMES
 
 for scheme in INSTALL_SCHEMES.values():
@@ -16,29 +17,13 @@ setsc = Extension('guppy.sets.setsc', [
     'src/sets/immnodeset.c'
 ])
 
-heapyc = Extension('guppy.heapy.heapyc', [
-    'src/heapy/heapyc.c',
-    'src/heapy/classifier.c',
-    'src/heapy/horizon.c',
-    'src/heapy/hv.c',
-    'src/heapy/hv_cli.c',
-    'src/heapy/hv_cli_and.c',
-    'src/heapy/hv_cli_dictof.c',
-    'src/heapy/hv_cli_findex.c',
-    'src/heapy/hv_cli_id.c',
-    'src/heapy/hv_cli_idset.c',
-    'src/heapy/hv_cli_indisize.c',
-    'src/heapy/hv_cli_prod.c',
-    'src/heapy/hv_cli_rcs.c',
-    'src/heapy/hv_cli_rel.c',
-    'src/heapy/hv_cli_user.c',
-    'src/heapy/impsets.c',
-    'src/heapy/nodegraph.c',
-    'src/heapy/rootstate.c',
-    'src/heapy/stdtypes.c',
-    'src/heapy/worklist.c',
-    'src/heapy/xmemstats.c',
-])
+# heapyc is being ported to Rust. The crate in rust/ builds the extension and
+# compiles the C files that are not yet ported (see C_SOURCES in rust/build.rs).
+heapyc = RustExtension(
+    'guppy.heapy.heapyc',
+    path='rust/Cargo.toml',
+    binding=Binding.NoBinding,
+)
 
 
 def doit():
@@ -82,7 +67,9 @@ Continuting anyways...''', file=sys.stderr)
               "guppy.heapy.test",
               "guppy.sets",
           ],
-          ext_modules=[setsc, heapyc],
+          ext_modules=[setsc],
+          rust_extensions=[heapyc],
+          zip_safe=False,
           python_requires='>=3.14,<3.15',
           classifiers=[
               "Programming Language :: Python :: 3",

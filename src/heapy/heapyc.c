@@ -392,11 +392,12 @@ struct PyModuleDef heapyc_def = {
     .m_free = module_free,
 };
 
-/* -Wmissing-prototypes */
-extern PyMODINIT_FUNC PyInit_heapyc(void);
+/* The exported PyInit_heapyc is defined in Rust (rust/src/lib.rs) and calls
+   this. -Wmissing-prototypes */
+extern PyObject *PyInit_heapyc_c(void);
 
-PyMODINIT_FUNC
-PyInit_heapyc(void)
+PyObject *
+PyInit_heapyc_c(void)
 {
     return PyModuleDef_Init(&heapyc_def);
 }

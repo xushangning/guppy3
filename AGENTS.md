@@ -66,12 +66,40 @@ python -c 'from guppy import hpy, heapy; hpy().test(); heapy.heapyc.xmemstats()'
 
 ## Known differences from the C module
 
-Checked by dumping every heapyc type's attributes, flags and docstrings against an upstream C build:
+Found by dumping every heapyc type's attributes, flags and docstrings and
+diffing against an upstream C build. Each is a consequence of using pyo3 or
+of a decision made during the port:
 
-- Members are getset descriptors instead of member descriptors.
-- Types don't list a `__getattribute__` slot wrapper.
-- `RootStateType` and `Horizon` are GC types.
-- The NodeGraph iterator type is named `nodegraph_iterator` (pyo3 needs an identifier).
-- Docstrings lose trailing whitespace: trailing spaces on a line and the final newline. `Relation.__doc__` and `HeapView.cli_user_defined.__doc__` are None instead of `''` and `'\n'`.
-- `ObjectClassifier.self` is a fresh tuple of the classifier's data on each access (the C stored one object).
-- Importing heapyc in a subinterpreter fails (pyo3).
+- **Attributes are getset descriptors, not member descriptors.** pyo3 exposes
+  fields through `#[getter]`/`#[setter]` functions; it has no way to declare
+  C `tp_members` on a pyclass. Reading, writing and deleting behave the same.
+- **Types don't list a `__getattribute__` slot wrapper.** The C type specs set
+  `tp_getattro` to `PyObject_GenericGetAttr` explicitly; pyo3 leaves it
+  inherited from `object`. Lookup is the same.
+- **`RootStateType` and `Horizon` are GC types.** pyo3 sets
+  `Py_TPFLAGS_HAVE_GC` and a `tp_traverse` on every pyclass, with no way to
+  opt out, so that Python subclasses that add a `__dict__` or slots stay
+  collectable. The C left the flag off these two because they hold no
+  references the collector needs. Each instance carries a 16-byte GC header
+  (heapy's size figures include it), and both now appear in
+  `gc.get_objects()`. Avoiding this would mean raw type specs, as for
+  NodeTuple, which isn't worth it for two small types.
+- **The NodeGraph iterator type is named `nodegraph_iterator`,** not
+  `nodegraph-iterator`: pyo3 requires a class name to be a Rust identifier.
+- **Docstrings lose trailing whitespace** (trailing spaces on a line and the
+  final newline), and the empty ones (`Relation`, `HeapView.cli_user_defined`)
+  are None instead of `''` and `'\n'`. Docstrings are written as `///` doc
+  comments, which can't express trailing whitespace; readable source was
+  preferred over byte-exact docstrings.
+- **`ObjectClassifier.self` is a fresh tuple on each access** (or the
+  HeapView, for the simple classifiers). The C kept each classifier's state
+  in a tuple whose items doubled as struct fields and returned that object.
+  The Rust classifiers keep typed fields instead and build the tuple, with
+  the same items in the same order, on request.
+- **Importing heapyc in a subinterpreter raises ImportError.** pyo3 modules
+  keep process-wide state and refuse to load in a second interpreter (pyo3
+  issue #576); the C module declared per-interpreter support. heapy itself
+  never does this.
+- **`cli_findex` with an ordering comparison (`<`, `<=`, `>`, `>=`) on a
+  classifier that has no ordering** (e.g. `cli_and`) raises ValueError when it
+  classifies; the C dereferenced a NULL function pointer there.

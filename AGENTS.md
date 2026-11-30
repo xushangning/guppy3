@@ -73,5 +73,5 @@ Checked by dumping every heapyc type's attributes, flags and docstrings against 
 - `RootStateType` and `Horizon` are GC types.
 - The NodeGraph iterator type is named `nodegraph_iterator` (pyo3 needs an identifier).
 - Docstrings lose trailing whitespace: trailing spaces on a line and the final newline. `Relation.__doc__` and `HeapView.cli_user_defined.__doc__` are None instead of `''` and `'\n'`.
-- `ObjectClassifier.self` is served by `__getattr__` (pyo3 can't name a getter `self`) and is a fresh tuple of the classifier's data on each access.
+- `ObjectClassifier.self` is a fresh tuple of the classifier's data on each access (the C stored one object).
 - Importing heapyc in a subinterpreter fails (pyo3).

@@ -140,13 +140,12 @@ impl ObjectClassifier {
 
 #[pymethods]
 impl ObjectClassifier {
-    /// `C.self`, the classifier's data. pyo3 cannot name a getter after a
-    /// Rust keyword, so it is looked up here, after the normal attributes.
-    fn __getattr__<'py>(&self, py: Python<'py>, name: &str) -> PyResult<Bound<'py, PyAny>> {
-        if name == "self" {
-            return self.with(py, |c| c.data(py));
-        }
-        Err(pyo3::exceptions::PyAttributeError::new_err(format!("'ObjectClassifier' object has no attribute '{name}'")))
+    // `C.self`: the classifier's data. (`self` is a Rust keyword, hence the
+    // name attribute; a plain comment, as the C member has no docstring.)
+    #[getter]
+    #[pyo3(name = "self")]
+    fn data_attr<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.with(py, |c| c.data(py))
     }
 
     #[pyo3(name = "classify", signature = (object, /), text_signature = "($self, object, /)")]

@@ -296,8 +296,105 @@ unsafe fn dir_unlocked() -> Vec<String> {
 }
 
 #[pyclass(module = "guppy.heapy.heapyc", name = "RootStateType", frozen, immutable_type)]
-// The exact C docstring (trailing newline, trailing spaces); `///` would not preserve it.
-#[doc = "The type of an object with special functionality that gives access to\ninternals of the Python interpreter and thread structures.  It is used\nas a top level root when traversing the heap to to make sure to find\nsome special objects that may otherwise be hidden.\n\nThere are no references from the RootState object to the special\nobjects. But the heap traversal and related functions defined for\nRootStateType look into the Python interpreter and thread structures.\nThe visibility is controlled by options set in the HeapView object\nwhich is passed to the traversal function. This makes it possible to\nhide an interpreter and/or some frames referring to system objects\nthat should not be traversed. (See the attributes\n'is_hiding_calling_interpreter' and 'limitframe' in HeapView.)\n\nThe objects found in interpreter and thread structures are related to\nthe RootState object via attributes with special names. These names\nhave a special form which will be described below. The name starts\nwith either an interpreter designator or a thread designator.  It is\nthen followed by the name of a member in the corresponding interpreter\nor thread structure. These names are the same as the names of the\nmembers in the C structures defining them. Some of the names may be\ndependent on the Python interpreter version used.\n\nThe attribute names are used for two purposes:\n\no To be the name used in the result of the 'relate' operation between\n  the RootState object and some object that is referred to via an\n  internal Python interpreter or thread structure.\n\no To be used as attribute names when selecting objects\n  from the RootState object. This may be used to get at such\n  an object knowing only its attribute name.\n\n\nAn attribute name is of one of the following three forms.\n\n    i<interpreter number>_<interpreter attribute>\n\n    i<interpreter number>_t<thread number>_<thread attribute>\n\n    i<interpreter number>_t<thread number>_f<frame number>\n\n<interpreter number>\n\nThe interpreter number identifies a particular interpreter structure.\nOften there is only one interpreter used, in which case the number is\n0. It is possible to use more than one interpreter. The interpreters\nare then numbered from 0 and up in the order they were started. [This\napplies as long as no interpreter is terminated while there is still a\nnewer interpreter running. Then the newer interpreters will be\nrenumbered. If this is found to be a problem, a solution may be\ndevised for a newer release.]\n\n<interpreter attribute>\n\nThe interpreter attribute is a member with PyObject pointer type \nin the PyInterpreterState structure and can be, but not limited to, \none of the following:\n\n    modules\n    sysdict\n    builtins\n    codec_search_path\n    codec_search_cache\n    codec_error_registry\n\n<thread number>\n\nThe thread numbers are taken from the thread identity number assigned\nby Python. [ In older versions without thread identity numbers the hex\naddress will be used.]\n\n<thread attribute>\n\nThe thread attribute is a member with PyObject pointer type \nin the PyThreadState structure and can be, but not limited to, \none of the following:\n\n    c_profileobj\n    c_traceobj\n    curexc_type\n    curexc_value\n    curexc_traceback\n    exc_type\n    exc_value\n    exc_traceback\n    dict\n    async_exc\n\n<frame number>\n\nThe frame list is treated specially. The frame list is continually\nchanged and the object that the frame member points to is not valid\nfor long enough to be useful. Therefore frames are referred to by a\nspecial designator using the format shown above with a frame\nnumber. The frame number is the number of the frame starting from 0\nbut counting in the reversed order of the frame list. Thus the first\nstarted frame is 0, and in general the most recent frame has a number\nthat is the number of frames it has before it in call order.\n"]
+/// The type of an object with special functionality that gives access to
+/// internals of the Python interpreter and thread structures.  It is used
+/// as a top level root when traversing the heap to to make sure to find
+/// some special objects that may otherwise be hidden.
+///
+/// There are no references from the RootState object to the special
+/// objects. But the heap traversal and related functions defined for
+/// RootStateType look into the Python interpreter and thread structures.
+/// The visibility is controlled by options set in the HeapView object
+/// which is passed to the traversal function. This makes it possible to
+/// hide an interpreter and/or some frames referring to system objects
+/// that should not be traversed. (See the attributes
+/// 'is_hiding_calling_interpreter' and 'limitframe' in HeapView.)
+///
+/// The objects found in interpreter and thread structures are related to
+/// the RootState object via attributes with special names. These names
+/// have a special form which will be described below. The name starts
+/// with either an interpreter designator or a thread designator.  It is
+/// then followed by the name of a member in the corresponding interpreter
+/// or thread structure. These names are the same as the names of the
+/// members in the C structures defining them. Some of the names may be
+/// dependent on the Python interpreter version used.
+///
+/// The attribute names are used for two purposes:
+///
+/// o To be the name used in the result of the 'relate' operation between
+///   the RootState object and some object that is referred to via an
+///   internal Python interpreter or thread structure.
+///
+/// o To be used as attribute names when selecting objects
+///   from the RootState object. This may be used to get at such
+///   an object knowing only its attribute name.
+///
+///
+/// An attribute name is of one of the following three forms.
+///
+///     i<interpreter number>_<interpreter attribute>
+///
+///     i<interpreter number>_t<thread number>_<thread attribute>
+///
+///     i<interpreter number>_t<thread number>_f<frame number>
+///
+/// <interpreter number>
+///
+/// The interpreter number identifies a particular interpreter structure.
+/// Often there is only one interpreter used, in which case the number is
+/// 0. It is possible to use more than one interpreter. The interpreters
+/// are then numbered from 0 and up in the order they were started. [This
+/// applies as long as no interpreter is terminated while there is still a
+/// newer interpreter running. Then the newer interpreters will be
+/// renumbered. If this is found to be a problem, a solution may be
+/// devised for a newer release.]
+///
+/// <interpreter attribute>
+///
+/// The interpreter attribute is a member with PyObject pointer type
+/// in the PyInterpreterState structure and can be, but not limited to,
+/// one of the following:
+///
+///     modules
+///     sysdict
+///     builtins
+///     codec_search_path
+///     codec_search_cache
+///     codec_error_registry
+///
+/// <thread number>
+///
+/// The thread numbers are taken from the thread identity number assigned
+/// by Python. [ In older versions without thread identity numbers the hex
+/// address will be used.]
+///
+/// <thread attribute>
+///
+/// The thread attribute is a member with PyObject pointer type
+/// in the PyThreadState structure and can be, but not limited to,
+/// one of the following:
+///
+///     c_profileobj
+///     c_traceobj
+///     curexc_type
+///     curexc_value
+///     curexc_traceback
+///     exc_type
+///     exc_value
+///     exc_traceback
+///     dict
+///     async_exc
+///
+/// <frame number>
+///
+/// The frame list is treated specially. The frame list is continually
+/// changed and the object that the frame member points to is not valid
+/// for long enough to be useful. Therefore frames are referred to by a
+/// special designator using the format shown above with a frame
+/// number. The frame number is the number of the frame starting from 0
+/// but counting in the reversed order of the frame list. Thus the first
+/// started frame is 0, and in general the most recent frame has a number
+/// that is the number of frames it has before it in call order.
 pub struct RootState;
 
 #[pymethods]

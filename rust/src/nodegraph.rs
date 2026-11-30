@@ -36,8 +36,37 @@ struct Edges {
 }
 
 #[pyclass(module = "guppy.heapy.heapyc", name = "NodeGraph", subclass, frozen, mapping, immutable_type)]
-// The exact C docstring (trailing newline); `///` would not preserve it.
-#[doc = "NodeGraph([iterable [,is_mapping]])\n\nConstruct a new NodeGraph object. The arguments are:\n\n    iterable         An iterable object that will be used to\n                     initialize the new nodegraph. It should yield a\n                     sequence of edges of the form (source, target).\n\n    is_mapping       A boolean which, if True, will cause the nodegraph\n                     to be treated like a 'mapping'. It will then, for the\n                     purpose of indexing, be expected to contain a single\n                     target for each source node.\n\nA NodeGraph object contains pairs of nodes (edges) and can be indexed\non the first node of the pair (the source of an edge) to find all\nsecond nodes of such pairs (the targets of those edges).\n\nNodeGraph objects are used internally in the heapy system, for example\nto record dict ownership and shortest-path graphs.\n\nThey may be used generally for mapping and dict-like purposes, but\ndiffer in the following:\n\no The mapping is based on object identity - no equality or hashing is\n  assumed, so any object can be used as a key. Only the address is used.\n  To distinguish this usage from that of ordinary dicts and sets, such\n  objects are called 'nodes'.\n\no There may be any number of targets associated with each source.\n\no Performance characteristics differ from dicts, in somewhat subtle ways.\n"]
+/// NodeGraph([iterable [,is_mapping]])
+///
+/// Construct a new NodeGraph object. The arguments are:
+///
+///     iterable         An iterable object that will be used to
+///                      initialize the new nodegraph. It should yield a
+///                      sequence of edges of the form (source, target).
+///
+///     is_mapping       A boolean which, if True, will cause the nodegraph
+///                      to be treated like a 'mapping'. It will then, for the
+///                      purpose of indexing, be expected to contain a single
+///                      target for each source node.
+///
+/// A NodeGraph object contains pairs of nodes (edges) and can be indexed
+/// on the first node of the pair (the source of an edge) to find all
+/// second nodes of such pairs (the targets of those edges).
+///
+/// NodeGraph objects are used internally in the heapy system, for example
+/// to record dict ownership and shortest-path graphs.
+///
+/// They may be used generally for mapping and dict-like purposes, but
+/// differ in the following:
+///
+/// o The mapping is based on object identity - no equality or hashing is
+///   assumed, so any object can be used as a key. Only the address is used.
+///   To distinguish this usage from that of ordinary dicts and sets, such
+///   objects are called 'nodes'.
+///
+/// o There may be any number of targets associated with each source.
+///
+/// o Performance characteristics differ from dicts, in somewhat subtle ways.
 pub struct NodeGraph {
     edges: GilCell<Edges>,
     hiding_tag: GilCell<Option<Py<PyAny>>>,

@@ -32,8 +32,9 @@ pub fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
 #[pyfunction]
 #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
-// The exact C docstring (trailing newline); `///` would not preserve it.
-#[doc = "has_deferred_refcount(target:object)\n\nReturns whether the given object uses deferred refcount (freethreading-only).\n"]
+/// has_deferred_refcount(target:object)
+///
+/// Returns whether the given object uses deferred refcount (freethreading-only).
 fn has_deferred_refcount(object: &Bound<'_, PyAny>) -> bool {
     let _ = object;
     false // always on the GIL build
@@ -78,8 +79,10 @@ const RULE: &str = "============================================================
 // unbuffered like Rust's, so the output stays in order.
 #[pyfunction]
 #[pyo3(text_signature = "($self, /)")]
-// The exact C docstring (trailing spaces); `///` would not preserve it.
-#[doc = "xmemstats()\n\nPrint extra memory statistics. What is printed depends on the system\nconfiguration.  "]
+/// xmemstats()
+///
+/// Print extra memory statistics. What is printed depends on the system
+/// configuration.
 fn xmemstats() {
     let fns = memstat_fns();
     if let Some(stats) = fns.debug_malloc_stats {

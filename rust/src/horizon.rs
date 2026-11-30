@@ -57,8 +57,18 @@ unsafe extern "C" fn horizon_tracer(v: *mut PyObject, event: PyRefTracerEvent, _
 }
 
 #[pyclass(module = "guppy.heapy.heapyc", name = "Horizon", frozen, immutable_type)]
-// The exact C docstring (trailing newline, trailing spaces); `///` would not preserve it.
-#[doc = "Horizon(X:iterable)\n\nCreate a new Horizon object from X. \n\nThe objects in X will be used to initialize a set of objects within\nthe Horizon object. There are no official references to these objects,\nbut as some of these objects become deallocated, they will be removed\nfrom the set of objects within the Horizon object. The objects within\nthe set of objects within the Horizon object can be compared to\nanother set of objects via the news() method. This can be used to see\nwhat objects have been allocated but not deallocated since the Horizon\nobject was created.\n"]
+/// Horizon(X:iterable)
+///
+/// Create a new Horizon object from X.
+///
+/// The objects in X will be used to initialize a set of objects within
+/// the Horizon object. There are no official references to these objects,
+/// but as some of these objects become deallocated, they will be removed
+/// from the set of objects within the Horizon object. The objects within
+/// the set of objects within the Horizon object can be compared to
+/// another set of objects via the news() method. This can be used to see
+/// what objects have been allocated but not deallocated since the Horizon
+/// object was created.
 pub struct Horizon {
     /// The objects alive at creation, by address (not NS_HOLDOBJECTS: the
     /// set does not keep them alive).
@@ -97,8 +107,13 @@ impl Horizon {
     }
 
     #[pyo3(signature = (object, /), text_signature = "($self, object, /)")]
-    // The exact C docstring (trailing newline); `///` would not preserve it.
-    #[doc = "H.news(X:iterable) -> NodeSet\n\nReturn the set of objects in X that is not in the set of objects of H.\n\nIf H was created from the contents of the heap at a particular time,\nH.news(X) will return the set of objects in X that were allocated\nafter H was created.\n"]
+    /// H.news(X:iterable) -> NodeSet
+    ///
+    /// Return the set of objects in X that is not in the set of objects of H.
+    ///
+    /// If H was created from the contents of the heap at a particular time,
+    /// H.news(X) will return the set of objects in X that were allocated
+    /// after H was created.
     fn news<'py>(slf: &Bound<'py, Self>, object: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
         let py = object.py();
         if !tracer_is_ours() {

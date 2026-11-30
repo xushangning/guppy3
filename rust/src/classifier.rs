@@ -86,8 +86,9 @@ impl Cmp {
 }
 
 #[pyclass(module = "guppy.heapy.heapyc", name = "ObjectClassifier", frozen, immutable_type)]
-// The exact C docstring (trailing newline); `///` would not preserve it.
-#[doc = "This is the type of objects created by the hv_cli_* factory methods of\nHeapView objects. See HeapView.__doc__ and the factory methods for the\ndifferent kinds of classifiers that are supported.\n"]
+/// This is the type of objects created by the hv_cli_* factory methods of
+/// HeapView objects. See HeapView.__doc__ and the factory methods for the
+/// different kinds of classifiers that are supported.
 pub struct ObjectClassifier {
     /// None once cleared by the GC.
     imp: GilCell<Option<Box<dyn Classify>>>,
@@ -205,8 +206,31 @@ impl ObjectClassifier {
     }
 
     #[pyo3(signature = (iterable, kind, cmp, /), text_signature = None)]
-    // The exact C docstring (trailing newline, trailing spaces); `///` would not preserve it.
-    #[doc = "C.select(X:iterable, kind:object, cmp:string) -> list\n\nSelect objects of a particular kind.\n\nEach object in X is classified by C to get its kind and this is\ncompared with the kind argument to determine if the object will\nbe returned in the return list. The cmp argumt tells how the\nkind of the object OK is compared to the kind argument AK \nand can be one of < <= == != > >= .\n\nThe comparison '<=' used depends on the classifier. Not all\nclassifier may have such a comparison available. The common\ncases where it is available are:\n\nFor the type classifier:\n\n    A <= B means A is a subtype of B.\n\nFor the size classifier:\n\n    A <= B means that the size A is less or equal than B.\n\nFor the referenced-by classifier:\n\n    A <= B means that A is a subset of B.\n"]
+    /// C.select(X:iterable, kind:object, cmp:string) -> list
+    ///
+    /// Select objects of a particular kind.
+    ///
+    /// Each object in X is classified by C to get its kind and this is
+    /// compared with the kind argument to determine if the object will
+    /// be returned in the return list. The cmp argumt tells how the
+    /// kind of the object OK is compared to the kind argument AK
+    /// and can be one of < <= == != > >= .
+    ///
+    /// The comparison '<=' used depends on the classifier. Not all
+    /// classifier may have such a comparison available. The common
+    /// cases where it is available are:
+    ///
+    /// For the type classifier:
+    ///
+    ///     A <= B means A is a subtype of B.
+    ///
+    /// For the size classifier:
+    ///
+    ///     A <= B means that the size A is less or equal than B.
+    ///
+    /// For the referenced-by classifier:
+    ///
+    ///     A <= B means that A is a subset of B.
     fn select<'py>(&self, iterable: &Bound<'py, PyAny>, kind: &Bound<'py, PyAny>, cmp: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyList>> {
         let py = iterable.py();
         let cmp = Cmp::parse(cmp)?;

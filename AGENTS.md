@@ -55,7 +55,7 @@ python -c 'from guppy import hpy, heapy; hpy().test(); heapy.heapyc.xmemstats()'
 
 ## Conventions
 
-- **pyo3 throughout.** Python-visible types are `#[pyclass(module = "guppy.heapy.heapyc", frozen, immutable_type)]` (plus `subclass` where the C type was a base type); methods are `#[pymethods]`; errors are `PyResult`/`PyErr`; references are `Bound`/`Py`. Keep docstrings (the `///` comments of Python-visible items, which pyo3 turns into `__doc__`) and `text_signature` as the C had them. A docstring with trailing spaces or a trailing newline, or an empty one, stays a `#[doc = "..."]` literal, since `///` can't keep it exact (`text_signature = None` for C `METH_VARARGS` methods, `"($self, /)"` / `"($self, object, /)"` for `METH_NOARGS` / `METH_O`).
+- **pyo3 throughout.** Python-visible types are `#[pyclass(module = "guppy.heapy.heapyc", frozen, immutable_type)]` (plus `subclass` where the C type was a base type); methods are `#[pymethods]`; errors are `PyResult`/`PyErr`; references are `Bound`/`Py`. Keep docstrings (the `///` comments of Python-visible items, which pyo3 turns into `__doc__`) and `text_signature` as the C had them. Write them as `///` comments, even though that drops trailing whitespace (`text_signature = None` for C `METH_VARARGS` methods, `"($self, /)"` / `"($self, object, /)"` for `METH_NOARGS` / `METH_O`).
 - **Mutable fields go in a `GilCell`** (`gil.rs`), a `RefCell` keyed on the GIL token. Classes are `frozen`, so reentrant calls never fail pyo3's borrow check. Keep borrows short: don't call Python code or drop references while one is held.
 - **`__traverse__` must not hold a borrow while visiting.** A heap walk's visitor can reenter the object being traversed. Copy the pointers out and use `gil::visit_ptrs`.
 - **Walks are closures.** `visit::with_visitor` turns a closure into a C `visitproc` (errors and panics come back as Rust values). `HeapView::traverse`, `NodeSet::for_each` and `iterate::for_each_item` build on it. Return `CONTINUE` / `BREAK` / `Err`.
@@ -72,6 +72,6 @@ Checked by dumping every heapyc type's attributes, flags and docstrings against 
 - Types don't list a `__getattribute__` slot wrapper.
 - `RootStateType` and `Horizon` are GC types.
 - The NodeGraph iterator type is named `nodegraph_iterator` (pyo3 needs an identifier).
-- `Relation.__doc__` is None instead of `''`.
+- Docstrings lose trailing whitespace: trailing spaces on a line and the final newline. `Relation.__doc__` and `HeapView.cli_user_defined.__doc__` are None instead of `''` and `'\n'`.
 - `ObjectClassifier.self` is served by `__getattr__` (pyo3 can't name a getter `self`) and is a fresh tuple of the classifier's data on each access.
 - Importing heapyc in a subinterpreter fails (pyo3).

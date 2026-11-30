@@ -201,8 +201,72 @@ unsafe fn heapdef_array(mut hd: *const NyHeapDef) -> Vec<*const NyHeapDef> {
 // ---- the HeapView class --------------------------------------------------------
 
 #[pyclass(module = "guppy.heapy.heapyc", name = "HeapView", subclass, frozen, immutable_type)]
-// The exact C docstring (trailing newline, trailing spaces); `///` would not preserve it.
-#[doc = "HeapView(root, heapdefs:tuple)\n\nCreate a new HeapView object with arguments:\n\n    root        The initial value of the root member.\n    heapdefs    Definitions of specially treated extension types.\n\nA HeapView object provides methods to get memory related information\nabout the system heap and about individual objects. \n\nIt implements much of the low-level functionality for the Heapy\nsystem. It is intended to provide what can not be done at all or would\nbe much slower if programmed directly in Python. It is not intended to\nbe used directly by a user, but to be wrapped in higher level objects.\n\nSome terms that are referred to in the method descriptions:\n\nVisible objects.\n\nThe HeapView object attempts to restrict its view of the heap to only\nthe 'visible objects'. This is to make it possible to analyse the heap\nvia a Python library that inevitably itself is continually allocating\nand deallocating objects. These should be hidden from the heap view\npresented. This is primarily done via a special tag attribute, see\n'_hiding_tag_' and 'register__hiding_tag__type'. Frames can be hidden\nwith another mechanism, see 'limitframe'. For hiding all objects of a\nspecial type, 'register_hidden_exact_type' may be used. It is also\npossible to use a separate interpreter and hide its root objects, see\n'is_hiding_calling_interpreter'.\n\nClassifiers.\n\nThe methods named cli_* are factory methods that create objects of\ntype ObjectClassifier. The principal difference between classifiers is\nhow a single object is classified. The single-object classification\nfunction is available in classifier objects; it is the classify\nmethod. There are also methods that operate on collections of objects,\nnamely partition and select. These eliminate the per-object\nPython-level function call overhead that would occur if the classify\nmethod were to be called from Python for each object in a collection.\nSee also the ObjectClassifier type.\n\nIndividual size.\n\nThe individual size of an object is its individually allocated memory size. \n\nIt includes:\n\no The basic object size, as can be found out in a standard way.\no The extra memory for variable size objects.\no For GC collected objects, the size of the GC information.\no An alignment to the next highest multiple of a pointer size.\no The size of any other memory allocated that belongs to the object.\n\nSome types of objects have extra memory allocated that can not be\naccounted for in the standard way. This memory should nevertheless be\nincluded in the individual size. To determine the size of these\nobjects, special functions are needed. These are defined for standard\nbuiltin types, such as lists and dicts. Other types should be defined\nvia the heapdefs argument to the HeapView constructor.\n\nThe individual size does not include:\n\no Subobjects that are accounted for separately.\no Overhead for the memory allocation system. This varies depending\n  on the kind of memory allocator, the requested size, etc.\n"]
+/// HeapView(root, heapdefs:tuple)
+///
+/// Create a new HeapView object with arguments:
+///
+///     root        The initial value of the root member.
+///     heapdefs    Definitions of specially treated extension types.
+///
+/// A HeapView object provides methods to get memory related information
+/// about the system heap and about individual objects.
+///
+/// It implements much of the low-level functionality for the Heapy
+/// system. It is intended to provide what can not be done at all or would
+/// be much slower if programmed directly in Python. It is not intended to
+/// be used directly by a user, but to be wrapped in higher level objects.
+///
+/// Some terms that are referred to in the method descriptions:
+///
+/// Visible objects.
+///
+/// The HeapView object attempts to restrict its view of the heap to only
+/// the 'visible objects'. This is to make it possible to analyse the heap
+/// via a Python library that inevitably itself is continually allocating
+/// and deallocating objects. These should be hidden from the heap view
+/// presented. This is primarily done via a special tag attribute, see
+/// '_hiding_tag_' and 'register__hiding_tag__type'. Frames can be hidden
+/// with another mechanism, see 'limitframe'. For hiding all objects of a
+/// special type, 'register_hidden_exact_type' may be used. It is also
+/// possible to use a separate interpreter and hide its root objects, see
+/// 'is_hiding_calling_interpreter'.
+///
+/// Classifiers.
+///
+/// The methods named cli_* are factory methods that create objects of
+/// type ObjectClassifier. The principal difference between classifiers is
+/// how a single object is classified. The single-object classification
+/// function is available in classifier objects; it is the classify
+/// method. There are also methods that operate on collections of objects,
+/// namely partition and select. These eliminate the per-object
+/// Python-level function call overhead that would occur if the classify
+/// method were to be called from Python for each object in a collection.
+/// See also the ObjectClassifier type.
+///
+/// Individual size.
+///
+/// The individual size of an object is its individually allocated memory size.
+///
+/// It includes:
+///
+/// o The basic object size, as can be found out in a standard way.
+/// o The extra memory for variable size objects.
+/// o For GC collected objects, the size of the GC information.
+/// o An alignment to the next highest multiple of a pointer size.
+/// o The size of any other memory allocated that belongs to the object.
+///
+/// Some types of objects have extra memory allocated that can not be
+/// accounted for in the standard way. This memory should nevertheless be
+/// included in the individual size. To determine the size of these
+/// objects, special functions are needed. These are defined for standard
+/// builtin types, such as lists and dicts. Other types should be defined
+/// via the heapdefs argument to the HeapView constructor.
+///
+/// The individual size does not include:
+///
+/// o Subobjects that are accounted for separately.
+/// o Overhead for the memory allocation system. This varies depending
+///   on the kind of memory allocator, the requested size, etc.
 pub struct HeapView {
     root: GilCell<Option<Py<PyAny>>>,
     limitframe: GilCell<Option<Py<PyAny>>>,
@@ -825,8 +889,17 @@ impl HeapView {
     // ---- attributes ----
 
     #[getter(_hiding_tag_)]
-    // The exact C docstring (trailing newline); `///` would not preserve it.
-    #[doc = "HV._hiding_tag_\n\nThe hiding tag defining what objects are hidden from the view defined\nby HV. Objects that contain a _hiding_tag_ object which is identical\nto HV._hiding_tag_, will be hidden from view, in the following cases:\n\no The object is of a type that has been registered for hiding\n    via _hiding_tag, or is of a subtype of such a type.\n\no The object is of instance type. Such an object will be checked\n    for a _hiding_tag_ item in its __dict__.\n"]
+    /// HV._hiding_tag_
+    ///
+    /// The hiding tag defining what objects are hidden from the view defined
+    /// by HV. Objects that contain a _hiding_tag_ object which is identical
+    /// to HV._hiding_tag_, will be hidden from view, in the following cases:
+    ///
+    /// o The object is of a type that has been registered for hiding
+    ///     via _hiding_tag, or is of a subtype of such a type.
+    ///
+    /// o The object is of instance type. Such an object will be checked
+    ///     for a _hiding_tag_ item in its __dict__.
     fn get_hiding_tag(&self, py: Python<'_>) -> Py<PyAny> {
         self.hiding_tag.get_ref(py).unwrap_or_else(|| py.None())
     }
@@ -932,8 +1005,12 @@ impl HeapView {
     // ---- classifiers ----
 
     #[pyo3(signature = (classifiers, memo, /), text_signature = None)]
-    // The exact C docstring (trailing newline); `///` would not preserve it.
-    #[doc = "HV.cli_and(classifiers, memo) -> ObjectClassifier\n\nReturn a classifier that combines the classifications of other classifiers.\n\nThe classification returned from the returned classifier is a tuple containing\nthe classifications from the classifiers in the classifiers argument.\n"]
+    /// HV.cli_and(classifiers, memo) -> ObjectClassifier
+    ///
+    /// Return a classifier that combines the classifications of other classifiers.
+    ///
+    /// The classification returned from the returned classifier is a tuple containing
+    /// the classifications from the classifiers in the classifiers argument.
     fn cli_and<'py>(
         slf: &Bound<'py, Self>,
         classifiers: &Bound<'py, PyTuple>,
@@ -943,8 +1020,27 @@ impl HeapView {
     }
 
     #[pyo3(signature = (owners, ownerclassifier, notdictkind, notownedkind, /), text_signature = None)]
-    // The exact C docstring (trailing newline, trailing spaces); `///` would not preserve it.
-    #[doc = "HV.cli_dictof(owners, ownerclassifier, notdictkind, notownedkind) -> ObjectClassifier\n\nReturn a classifier, that classifies by \"Dict Owner\".\n\nThe classification of an object is the notdictkind,\nunless the object is a dict object.  If the dict is 'owned' by some owner,\nthe classification will be \nthe class (as by the ownerclass argument ) of its owner.\nIf it is not owned, the returned kind will be notowned argument.\nArguments:\n\n    owners      A NodeGraph object used to map each dict object to\n                its owner, or to None if it has no owner. The\n                graph will be automatically updated, from heap\n                information defined by HV, whenever an attempt\n                is made to classify a dict that maps to nothing.\n\n\n    ownerclassifier\n    notdictkind\n    notownedkind\n"]
+    /// HV.cli_dictof(owners, ownerclassifier, notdictkind, notownedkind) -> ObjectClassifier
+    ///
+    /// Return a classifier, that classifies by "Dict Owner".
+    ///
+    /// The classification of an object is the notdictkind,
+    /// unless the object is a dict object.  If the dict is 'owned' by some owner,
+    /// the classification will be
+    /// the class (as by the ownerclass argument ) of its owner.
+    /// If it is not owned, the returned kind will be notowned argument.
+    /// Arguments:
+    ///
+    ///     owners      A NodeGraph object used to map each dict object to
+    ///                 its owner, or to None if it has no owner. The
+    ///                 graph will be automatically updated, from heap
+    ///                 information defined by HV, whenever an attempt
+    ///                 is made to classify a dict that maps to nothing.
+    ///
+    ///
+    ///     ownerclassifier
+    ///     notdictkind
+    ///     notownedkind
     fn cli_dictof<'py>(
         slf: &Bound<'py, Self>,
         owners: &Bound<'py, NodeGraph>,
@@ -956,8 +1052,7 @@ impl HeapView {
     }
 
     #[pyo3(signature = (alts, memo, /), text_signature = None)]
-    // The exact C docstring (trailing newline); `///` would not preserve it.
-    #[doc = "HV.cli_findex(tuple, memo) -> ObjectClassifier\n"]
+    /// HV.cli_findex(tuple, memo) -> ObjectClassifier
     fn cli_findex<'py>(
         slf: &Bound<'py, Self>,
         alts: &Bound<'py, PyTuple>,
@@ -1000,8 +1095,17 @@ impl HeapView {
     }
 
     #[pyo3(signature = (referrers, memokind, memorel, memorel_stw, /), text_signature = None)]
-    // The exact C docstring (trailing newline); `///` would not preserve it.
-    #[doc = "HV.cli_inrel(referrers, memo) -> ObjectClassifier\n\nReturn a classifier that classifes by \"incoming relations\".\n\nThe classification of an object is the set of incoming relations.\n\n    referrers   A NodeGraph object used to\n                map each object to its referrers.\n\n    memo        A dict object used to\n                memoize the classification sets.\n"]
+    /// HV.cli_inrel(referrers, memo) -> ObjectClassifier
+    ///
+    /// Return a classifier that classifes by "incoming relations".
+    ///
+    /// The classification of an object is the set of incoming relations.
+    ///
+    ///     referrers   A NodeGraph object used to
+    ///                 map each object to its referrers.
+    ///
+    ///     memo        A dict object used to
+    ///                 memoize the classification sets.
     fn cli_inrel<'py>(
         slf: &Bound<'py, Self>,
         referrers: &Bound<'py, NodeGraph>,
@@ -1023,15 +1127,35 @@ impl HeapView {
     }
 
     #[pyo3(signature = (memo, /), text_signature = None)]
-    // The exact C docstring (trailing newline); `///` would not preserve it.
-    #[doc = "HV.cli_prod(memo) -> ObjectClassifier\n\nReturn a classifier that classifes by \"producer\".\n\nThe classification of an object is the file name and line number\nin which the object is produced (allocated).\n\n    memo        A dict object used to\n                memoize the classification sets.\n"]
+    /// HV.cli_prod(memo) -> ObjectClassifier
+    ///
+    /// Return a classifier that classifes by "producer".
+    ///
+    /// The classification of an object is the file name and line number
+    /// in which the object is produced (allocated).
+    ///
+    ///     memo        A dict object used to
+    ///                 memoize the classification sets.
     fn cli_prod<'py>(slf: &Bound<'py, Self>, memo: &Bound<'py, PyDict>) -> PyResult<Bound<'py, ObjectClassifier>> {
         crate::classifier::prod::new(slf, memo)
     }
 
     #[pyo3(signature = (referrers, classifier, memo, /), text_signature = None)]
-    // The exact C docstring (trailing newline); `///` would not preserve it.
-    #[doc = "HV.cli_rcs(referrers, classifier, memo) -> ObjectClassifier\n\nReturn a classifier that classifies by \"Referrer Classification Set\".\n\nThe classification of an object is the classifications of its\nreferrers, collected in an immutable NodeSet object. Arguments:\n\n    referrers   A NodeGraph object used to\n                map each object to its referrers.\n\n    classifier  A ObjectClassifier object used to\n                classify each referrer.\n\n    memo        A dict object used to\n                memoize the classification sets.\n"]
+    /// HV.cli_rcs(referrers, classifier, memo) -> ObjectClassifier
+    ///
+    /// Return a classifier that classifies by "Referrer Classification Set".
+    ///
+    /// The classification of an object is the classifications of its
+    /// referrers, collected in an immutable NodeSet object. Arguments:
+    ///
+    ///     referrers   A NodeGraph object used to
+    ///                 map each object to its referrers.
+    ///
+    ///     classifier  A ObjectClassifier object used to
+    ///                 classify each referrer.
+    ///
+    ///     memo        A dict object used to
+    ///                 memoize the classification sets.
     fn cli_rcs<'py>(
         slf: &Bound<'py, Self>,
         referrers: &Bound<'py, NodeGraph>,
@@ -1054,9 +1178,6 @@ impl HeapView {
     }
 
     #[pyo3(signature = (cond_cli, cond_kind, classify, memoized_kind), text_signature = None)]
-    #[allow(clippy::empty_docs)] // as the C docstring
-    // The exact C docstring (empty); `///` would not preserve it.
-    #[doc = "\n"]
     fn cli_user_defined<'py>(
         slf: &Bound<'py, Self>,
         cond_cli: &Bound<'py, ObjectClassifier>,
